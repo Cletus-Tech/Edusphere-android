@@ -8,6 +8,8 @@ on:
 
 permissions:
   contents: read
+  pages: write
+  id-token: write
 
 jobs:
   verify:
@@ -36,7 +38,25 @@ jobs:
         run: flutter test --no-pub
 
       - name: Build web
-        run: flutter build web --release
+        run: flutter build web --release --base-href "/Edusphere-android/"
+
+      - name: Upload GitHub Pages artifact
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: build/web
 
       - name: Build Android APK
         run: flutter build apk --debug
+
+  deploy-web-preview:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: verify
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy Flutter web preview
+        id: deployment
+        uses: actions/deploy-pages@v4

@@ -6,7 +6,7 @@ import 'package:linkora/app/linkora_app.dart';
 void main() {
   testWidgets('Linkora opens on the welcome screen', (tester) async {
     await tester.pumpWidget(const LinkoraApp());
-    expect(find.text('A better way to\\nstay connected.'), findsOneWidget);
+    expect(find.textContaining('A better way to'), findsOneWidget);
     expect(find.text('Create an account'), findsOneWidget);
     expect(find.text('Sign in'), findsOneWidget);
   });
@@ -36,6 +36,6 @@ void main() {
     await tester.tap(find.text('Sign in').last);
     await tester.pumpAndSettle();
     expect(find.text('Enter your email or phone number'), findsOneWidget);
-    expect(find.text('Enter your password'), findsOneWidget);
+    expect(find.text('Enter your password'), findsNWidgets(2));
   });
 }

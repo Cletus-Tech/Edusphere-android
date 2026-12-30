@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 
 const _navy = Color(0xFF17233D);
 const _muted = Color(0xFF7B8292);
-const _wine = Color(0xFF9A5368);
 
 class IdentityWelcomeScreen extends StatelessWidget {
   const IdentityWelcomeScreen({super.key});

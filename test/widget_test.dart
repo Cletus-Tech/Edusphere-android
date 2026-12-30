@@ -1,26 +1,40 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:linkora/app/auth_flow.dart';
 import 'package:linkora/app/linkora_app.dart';
 
 void main() {
-  testWidgets('Linkora foundation renders the main navigation',
-      (tester) async {
+  testWidgets('Linkora opens on the welcome screen', (tester) async {
     await tester.pumpWidget(const LinkoraApp());
-
-    expect(find.text('Linkora'), findsOneWidget);
-    expect(find.text('Chats'), findsOneWidget);
-    expect(find.text('Updates'), findsOneWidget);
-    expect(find.text('Calls'), findsOneWidget);
-    expect(find.text('Settings'), findsOneWidget);
-    expect(find.text('Your conversations start here'), findsOneWidget);
+    expect(find.text('A better way to\nstay connected.'), findsOneWidget);
+    expect(find.text('Create an account'), findsOneWidget);
+    expect(find.text('Sign in'), findsOneWidget);
   });
 
-  testWidgets('navigation switches to the Updates section', (tester) async {
+  testWidgets('welcome screen opens sign in form', (tester) async {
     await tester.pumpWidget(const LinkoraApp());
-
-    await tester.tap(find.text('Updates').last);
+    await tester.tap(find.text('Sign in'));
     await tester.pumpAndSettle();
+    expect(find.byType(SignInScreen), findsOneWidget);
+    expect(find.text('Welcome back'), findsOneWidget);
+    expect(find.byKey(const Key('signin-identity')), findsOneWidget);
+  });
 
-    expect(find.text('Status updates from people you connect with will appear here.'),
-        findsOneWidget);
+  testWidgets('welcome screen opens account creation form', (tester) async {
+    await tester.pumpWidget(const LinkoraApp());
+    await tester.tap(find.text('Create an account'));
+    await tester.pumpAndSettle();
+    expect(find.byType(CreateAccountScreen), findsOneWidget);
+    expect(find.text('Create your account'), findsOneWidget);
+    expect(find.byKey(const Key('signup-username')), findsOneWidget);
+  });
+
+  testWidgets('sign in validates required fields', (tester) async {
+    await tester.pumpWidget(const LinkoraApp());
+    await tester.tap(find.text('Sign in'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Sign in').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Enter your email or phone number'), findsOneWidget);
+    expect(find.text('Enter your password'), findsOneWidget);
   });
 }

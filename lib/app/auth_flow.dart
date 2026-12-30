@@ -337,29 +337,40 @@ class AuthFrame extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       body: SafeArea(
-        child: Stack(
-          children: [
-            Align(
-              alignment: Alignment.topCenter,
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 460),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 26),
-                  child: child,
+        child: LayoutBuilder(
+          builder: (context, constraints) => Stack(
+            children: [
+              Align(
+                alignment: Alignment.topCenter,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 460),
+                  child: SingleChildScrollView(
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(
+                        minHeight: constraints.maxHeight,
+                      ),
+                      child: IntrinsicHeight(
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 26),
+                          child: child,
+                        ),
+                      ),
+                    ),
+                  ),
                 ),
               ),
-            ),
-            if (showBackButton)
-              Positioned(
-                top: 4,
-                left: 12,
-                child: IconButton(
-                  tooltip: 'Back',
-                  onPressed: () => Navigator.of(context).pop(),
-                  icon: const Icon(Icons.arrow_back_rounded, color: _navy),
+              if (showBackButton)
+                Positioned(
+                  top: 4,
+                  left: 12,
+                  child: IconButton(
+                    tooltip: 'Back',
+                    onPressed: () => Navigator.of(context).pop(),
+                    icon: const Icon(Icons.arrow_back_rounded, color: _navy),
+                  ),
                 ),
-              ),
-          ],
+            ],
+          ),
         ),
       ),
     );

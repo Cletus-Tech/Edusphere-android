@@ -2,7 +2,7 @@ name: Flutter CI
 
 on:
   push:
-    branches: [main, linkora-foundation]
+    branches: [main, linkora-foundation, stage-2-identity-ui]
   pull_request:
     branches: [main]
 

@@ -41,7 +41,7 @@ jobs:
         run: flutter build web --release --base-href "/Edusphere-android/"
 
       - name: Upload GitHub Pages artifact
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: github.event_name == 'pull_request' || (github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/stage-2-identity-ui'))
         uses: actions/upload-pages-artifact@v3
         with:
           path: build/web
@@ -50,7 +50,7 @@ jobs:
         run: flutter build apk --debug
 
   deploy-web-preview:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: github.event_name == 'pull_request' || (github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/stage-2-identity-ui'))
     needs: verify
     runs-on: ubuntu-latest
     environment:

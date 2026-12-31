@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import 'auth_flow.dart';
+import 'linkora_shell.dart';
 
 class LinkoraApp extends StatelessWidget {
   const LinkoraApp({super.key});
@@ -45,7 +47,25 @@ class LinkoraApp extends StatelessWidget {
         ),
       ),
       themeMode: ThemeMode.system,
-      home: const IdentityWelcomeScreen(),
+      home: const _AuthGate(),
+    );
+  }
+}
+
+
+class _AuthGate extends StatelessWidget {
+  const _AuthGate();
+
+  @override
+  Widget build(BuildContext context) {
+    return StreamBuilder<AuthState>(
+      stream: Supabase.instance.client.auth.onAuthStateChange,
+      builder: (context, snapshot) {
+        final session = snapshot.data?.session ??
+            Supabase.instance.client.auth.currentSession;
+        if (session != null) return const LinkoraShell();
+        return const IdentityWelcomeScreen();
+      },
     );
   }
 }

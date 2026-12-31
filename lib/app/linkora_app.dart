@@ -52,7 +52,6 @@ class LinkoraApp extends StatelessWidget {
   }
 }
 
-
 class _AuthGate extends StatelessWidget {
   const _AuthGate();
 
@@ -61,6 +60,9 @@ class _AuthGate extends StatelessWidget {
     return StreamBuilder<AuthState>(
       stream: Supabase.instance.client.auth.onAuthStateChange,
       builder: (context, snapshot) {
+        if (snapshot.data?.event == AuthChangeEvent.passwordRecovery) {
+          return const UpdatePasswordScreen();
+        }
         final session = snapshot.data?.session ??
             Supabase.instance.client.auth.currentSession;
         if (session != null) return const LinkoraShell();

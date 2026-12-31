@@ -536,15 +536,16 @@ Future<void> _ensureLinkoraProfile(User user, {String? phone}) async {
     .eq('id', user.id).maybeSingle();
   final metadata = user.userMetadata ?? <String, dynamic>{};
   final emailName = (user.email ?? 'member').split('@').first;
+  final profilePhone = phone ?? metadata['phone_number'] as String?;
   if (existing == null) {
     await client.from('profiles').insert({
       'id': user.id,
       'username': metadata['username'] ?? ('user_' + user.id.substring(0, 8)),
       'full_name': metadata['full_name'] ?? emailName,
-      if (phone != null) 'phone_number': phone,
+      if (profilePhone != null) 'phone_number': profilePhone,
     });
-  } else if (phone != null) {
-    await client.from('profiles').update({'phone_number': phone}).eq('id', user.id);
+  } else if (profilePhone != null) {
+    await client.from('profiles').update({'phone_number': profilePhone}).eq('id', user.id);
   }
 }
 

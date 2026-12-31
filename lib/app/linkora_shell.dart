@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 class LinkoraShell extends StatefulWidget {
   const LinkoraShell({super.key});
@@ -32,11 +33,7 @@ class _LinkoraShellState extends State<LinkoraShell> {
           subtitle: 'Your voice and video call history will appear here.',
           icon: Icons.call_outlined,
         ),
-      _ => const _PlaceholderPage(
-          title: 'Settings',
-          subtitle: 'Your account, privacy, notifications and appearance settings will live here.',
-          icon: Icons.settings_outlined,
-        ),
+      _ => const _SettingsPage(),
     };
 
     return Scaffold(
@@ -245,6 +242,49 @@ class _PlaceholderPage extends StatelessWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _SettingsPage extends StatelessWidget {
+  const _SettingsPage();
+
+  @override
+  Widget build(BuildContext context) {
+    final email = Supabase.instance.client.auth.currentUser?.email ?? 'Signed-in account';
+    return SafeArea(
+      child: ListView(
+        padding: const EdgeInsets.all(24),
+        children: [
+          const Text('Settings', style: TextStyle(
+            color: Color(0xFF17233D), fontSize: 26, fontWeight: FontWeight.w800)),
+          const SizedBox(height: 8),
+          const Text('Your Linkora account', style: TextStyle(color: Color(0xFF7B8292))),
+          const SizedBox(height: 24),
+          ListTile(
+            leading: const CircleAvatar(child: Icon(Icons.person_outline)),
+            title: Text(email),
+            subtitle: const Text('Signed in'),
+          ),
+          const Divider(height: 32),
+          ListTile(
+            leading: const Icon(Icons.logout_rounded),
+            title: const Text('Sign out'),
+            subtitle: const Text('End this session on this device'),
+            onTap: () async {
+              try {
+                await Supabase.instance.client.auth.signOut();
+              } on AuthException catch (error) {
+                if (context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(content: Text(error.message)),
+                  );
+                }
+              }
+            },
+          ),
+        ],
       ),
     );
   }

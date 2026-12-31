@@ -297,7 +297,9 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
               ),
               validator: (value) {
                 final username = value?.trim() ?? '';
-                if (username.length < 3) return 'Use at least 3 characters';
+                if (username.length < 3 || username.length > 24) {
+                  return 'Use 3 to 24 characters';
+                }
                 if (!RegExp(r'^[a-zA-Z0-9_.]+$').hasMatch(username)) {
                   return 'Use letters, numbers, . or _';
                 }

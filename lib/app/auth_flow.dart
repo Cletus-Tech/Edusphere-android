@@ -208,6 +208,7 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
       final result = await Supabase.instance.client.auth.signUp(
         email: _email.text.trim(),
         password: _password.text,
+        emailRedirectTo: 'https://cletus-tech.github.io/Edusphere-android/',
         data: {
           'full_name': _name.text.trim(),
           'username': _username.text.trim(),

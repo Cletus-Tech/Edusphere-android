@@ -35,6 +35,7 @@ void main() {
     expect(find.byType(CreateAccountScreen), findsOneWidget);
     expect(find.text('Create your account'), findsOneWidget);
     expect(find.byKey(const Key('signup-username')), findsOneWidget);
+    expect(find.byKey(const Key('signup-confirm-email')), findsOneWidget);
     expect(find.byKey(const Key('signup-phone')), findsOneWidget);
     expect(find.byKey(const Key('signup-confirm-password')), findsOneWidget);
   });

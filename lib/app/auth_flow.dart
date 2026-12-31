@@ -159,6 +159,7 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
   final _name = TextEditingController();
   final _username = TextEditingController();
   final _email = TextEditingController();
+  final _confirmEmail = TextEditingController();
   final _phone = TextEditingController();
   final _password = TextEditingController();
   final _confirmPassword = TextEditingController();
@@ -212,7 +213,7 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
 
   @override
   void dispose() {
-    _name.dispose(); _username.dispose(); _email.dispose(); _phone.dispose();
+    _name.dispose(); _username.dispose(); _email.dispose(); _confirmEmail.dispose(); _phone.dispose();
     _password.dispose(); _confirmPassword.dispose(); super.dispose();
   }
 
@@ -259,6 +260,16 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
           decoration: const InputDecoration(hintText: 'Enter your email address',
             prefixIcon: Icon(Icons.mail_outline_rounded)),
           validator: _validateEmail),
+        const SizedBox(height: 14),
+        const _FieldLabel('Confirm email address'),
+        TextFormField(key: const Key('signup-confirm-email'),
+          controller: _confirmEmail,
+          keyboardType: TextInputType.emailAddress,
+          textInputAction: TextInputAction.next,
+          decoration: const InputDecoration(hintText: 'Enter your email address again',
+            prefixIcon: Icon(Icons.mark_email_read_outlined)),
+          validator: (v) => v?.trim().toLowerCase() != _email.text.trim().toLowerCase()
+            ? 'Email addresses do not match' : null),
         const SizedBox(height: 14),
         const _FieldLabel('Phone number (optional)'),
         TextFormField(key: const Key('signup-phone'), controller: _phone,

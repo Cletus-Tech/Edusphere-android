@@ -934,10 +934,28 @@ const _secondaryButtonStyle = ButtonStyle(
   ),
 );
 
-void _showPrototypeMessage(BuildContext context) {
+Future<void> _ensureLinkoraProfile(User user) async {
+  final client = Supabase.instance.client;
+  final existing = await client
+      .from('profiles')
+      .select('id')
+      .eq('id', user.id)
+      .maybeSingle();
+  if (existing != null) return;
+
+  final metadata = user.userMetadata ?? <String, dynamic>{};
+  final emailName = (user.email ?? 'member').split('@').first;
+  await client.from('profiles').insert({
+    'id': user.id,
+    'username': metadata['username'] ?? 'user_${user.id.substring(0, 8)}',
+    'full_name': metadata['full_name'] ?? emailName,
+  });
+}
+
+void _showAuthMessage(BuildContext context, String message) {
   ScaffoldMessenger.of(context).showSnackBar(
-    const SnackBar(
-      content: Text('Preview only — account services are not connected yet.'),
+    SnackBar(
+      content: Text(message),
       behavior: SnackBarBehavior.floating,
     ),
   );

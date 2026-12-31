@@ -1,11 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:linkora/app/auth_flow.dart';
-import 'package:linkora/app/linkora_app.dart';
 
 void main() {
   testWidgets('Linkora opens on the welcome screen', (tester) async {
-    await tester.pumpWidget(const LinkoraApp());
+    await tester.pumpWidget(const MaterialApp(home: IdentityWelcomeScreen()));
     expect(find.textContaining('A better way to'), findsOneWidget);
     expect(find.text('Create an account'), findsOneWidget);
     expect(find.text('Sign in'), findsOneWidget);

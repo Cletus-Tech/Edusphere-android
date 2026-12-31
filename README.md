@@ -2,18 +2,39 @@
 
 **A Cletus Tech communication product.**
 
-Linkora is being developed as an independent Flutter application for Android and web. Its product direction includes private messaging, groups, updates/status, voice notes, media sharing, and voice/video calling.
+Linkora is an independent Flutter application for Android and web, built for private communication and everyday connection.
 
-## Current milestone
+## Current foundation
 
-This repository starts the clean Linkora foundation. The current app is a UI and navigation foundation only. It does not yet connect to a production backend, send messages, authenticate users, upload media, or place calls.
+The current Flutter foundation includes:
+
+- A dedicated welcome, registration and sign-in experience.
+- Email and confirm-email fields, password and confirm-password validation.
+- Optional phone number collection in the Linkora profile.
+- Password recovery and password update screens.
+- Supabase Auth integration and session-aware app routing.
+- A separate Linkora Supabase project and profile data.
+
+Phone number collection is currently for profile contact information. Phone-number sign-in and SMS verification require phone auth and an SMS provider to be configured separately in Supabase.
+
+## Product direction
+
+The planned communication experience includes:
+
+- Private one-to-one messaging
+- Groups and community conversations
+- Updates and status
+- Voice notes and media sharing
+- Voice and video calling
+
+These messaging capabilities are product roadmap items and should not be considered complete until implemented and tested end to end.
 
 ## Technology
 
 - Flutter and Dart
 - Material 3
-- GitHub Actions for automated analysis, tests, and build checks
-- Backend and realtime provider to be selected and verified before integration
+- Supabase Auth and database
+- GitHub Actions for automated analysis, tests, Android APK builds and Flutter web preview deployment
 
 ## Local development
 
@@ -42,12 +63,9 @@ flutter create --platforms=android,web --project-name linkora --org com.cletuste
 
 ## Planned delivery
 
-1. Application foundation and navigation
-2. Identity, registration, and secure sessions
-3. One-to-one messaging and realtime delivery
-4. Attachments, voice notes, and message controls
-5. Groups and updates
-6. Voice/video calling
-7. Security review, performance testing, and launch readiness
-
-See `docs/PRODUCT_FOUNDATION.md` for the initial product scope and architecture decisions.
+1. Complete identity and secure session flows
+2. One-to-one messaging and realtime delivery
+3. Attachments, voice notes and message controls
+4. Groups and updates
+5. Voice/video calling
+6. Security, performance and launch-readiness review

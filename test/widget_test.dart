@@ -11,7 +11,7 @@ void main() {
   });
 
   testWidgets('welcome screen opens sign in form', (tester) async {
-    await tester.pumpWidget(const LinkoraApp());
+    await tester.pumpWidget(const MaterialApp(home: IdentityWelcomeScreen()));
     await tester.tap(find.text('Sign in'));
     await tester.pumpAndSettle();
     expect(find.byType(SignInScreen), findsOneWidget);
@@ -20,7 +20,7 @@ void main() {
   });
 
   testWidgets('welcome screen opens account creation form', (tester) async {
-    await tester.pumpWidget(const LinkoraApp());
+    await tester.pumpWidget(const MaterialApp(home: IdentityWelcomeScreen()));
     await tester.tap(find.text('Create an account'));
     await tester.pumpAndSettle();
     expect(find.byType(CreateAccountScreen), findsOneWidget);
@@ -29,7 +29,7 @@ void main() {
   });
 
   testWidgets('sign in validates required fields', (tester) async {
-    await tester.pumpWidget(const LinkoraApp());
+    await tester.pumpWidget(const MaterialApp(home: IdentityWelcomeScreen()));
     await tester.tap(find.text('Sign in'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Sign in').last);

@@ -159,7 +159,6 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
   final _name = TextEditingController();
   final _username = TextEditingController();
   final _email = TextEditingController();
-  final _confirmEmail = TextEditingController();
   final _phone = TextEditingController();
   final _password = TextEditingController();
   final _confirmPassword = TextEditingController();
@@ -213,7 +212,7 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
 
   @override
   void dispose() {
-    _name.dispose(); _username.dispose(); _email.dispose(); _confirmEmail.dispose(); _phone.dispose();
+    _name.dispose(); _username.dispose(); _email.dispose(); _phone.dispose();
     _password.dispose(); _confirmPassword.dispose(); super.dispose();
   }
 
@@ -261,22 +260,12 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
             prefixIcon: Icon(Icons.mail_outline_rounded)),
           validator: _validateEmail),
         const SizedBox(height: 14),
-        const _FieldLabel('Confirm email address'),
-        TextFormField(key: const Key('signup-confirm-email'),
-          controller: _confirmEmail,
-          keyboardType: TextInputType.emailAddress,
-          textInputAction: TextInputAction.next,
-          decoration: const InputDecoration(hintText: 'Enter your email address again',
-            prefixIcon: Icon(Icons.mark_email_read_outlined)),
-          validator: (v) => v?.trim().toLowerCase() != _email.text.trim().toLowerCase()
-            ? 'Email addresses do not match' : null),
-        const SizedBox(height: 14),
         const _FieldLabel('Phone number (optional)'),
         TextFormField(key: const Key('signup-phone'), controller: _phone,
           keyboardType: TextInputType.phone,
           textInputAction: TextInputAction.next,
           decoration: const InputDecoration(hintText: '+234 800 000 0000',
-            helperText: 'Add a number with country code. SMS verification is not enabled yet.',
+            helperText: 'Your WhatsApp number, including country code (optional).',
             prefixIcon: Icon(Icons.phone_outlined)),
           validator: _validatePhone),
         const SizedBox(height: 14),
@@ -291,7 +280,12 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
               tooltip: _hidePassword ? 'Show password' : 'Hide password',
               onPressed: () => setState(() => _hidePassword = !_hidePassword),
               icon: Icon(_hidePassword ? Icons.visibility_outlined : Icons.visibility_off_outlined))),
-          validator: (v) => v == null || v.length < 8 ? 'Use at least 8 characters' : null),
+          validator: _validatePassword),
+        const Padding(
+          padding: EdgeInsets.only(top: 6),
+          child: Text('At least 8 characters, with a letter and a number.',
+            style: TextStyle(color: _muted, fontSize: 11)),
+        ),
         const SizedBox(height: 14),
         const _FieldLabel('Confirm password'),
         TextFormField(key: const Key('signup-confirm-password'),
@@ -304,7 +298,7 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
               tooltip: _hideConfirm ? 'Show password' : 'Hide password',
               onPressed: () => setState(() => _hideConfirm = !_hideConfirm),
               icon: Icon(_hideConfirm ? Icons.visibility_outlined : Icons.visibility_off_outlined))),
-          validator: (v) => v != _password.text ? 'Passwords do not match' : null),
+          validator: (v) => _validateConfirmPassword(v, _password.text)),
         const SizedBox(height: 22),
         FilledButton(onPressed: _loading ? null : _submit, style: _primaryButtonStyle,
           child: _loading
@@ -521,6 +515,22 @@ String? _validateEmail(String? value) {
   final email = value?.trim() ?? '';
   return RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(email)
     ? null : 'Enter a valid email address';
+}
+
+String? _validatePassword(String? value) {
+  final password = value ?? '';
+  if (password.length < 8) return 'Use at least 8 characters';
+  if (!RegExp(r'[A-Za-z]').hasMatch(password) ||
+      !RegExp(r'[0-9]').hasMatch(password)) {
+    return 'Include at least one letter and one number';
+  }
+  return null;
+}
+
+String? _validateConfirmPassword(String? value, String password) {
+  if (value == null || value.isEmpty) return 'Confirm your password';
+  if (value != password) return 'Passwords do not match';
+  return null;
 }
 
 String? _validatePhone(String? value) {

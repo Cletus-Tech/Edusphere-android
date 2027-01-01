@@ -724,6 +724,17 @@ class _ChatScreenState extends State<_ChatScreen> {
           ],
         ),
         actions: [
+          if (widget.username.startsWith('Group'))
+            IconButton(
+              tooltip: 'Group information',
+              onPressed: () => Navigator.of(context).push(MaterialPageRoute(
+                builder: (_) => _GroupInfoScreen(
+                  conversationId: widget.conversationId,
+                  groupTitle: widget.title,
+                ),
+              )),
+              icon: const Icon(Icons.info_outline),
+            ),
           IconButton(
             tooltip: _searching ? 'Close search' : 'Search messages',
             onPressed: () {
@@ -1994,6 +2005,125 @@ class _CreateGroupDialogState extends State<_CreateGroupDialog> {
       ),
     ],
   );
+}
+
+
+
+class _GroupInfoScreen extends StatefulWidget {
+  const _GroupInfoScreen({
+    required this.conversationId,
+    required this.groupTitle,
+  });
+
+  final String conversationId;
+  final String groupTitle;
+
+  @override
+  State<_GroupInfoScreen> createState() => _GroupInfoScreenState();
+}
+
+class _GroupInfoScreenState extends State<_GroupInfoScreen> {
+  bool _loading = true;
+  String? _error;
+  Map<String, dynamic>? _details;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadDetails();
+  }
+
+  Future<void> _loadDetails() async {
+    try {
+      final result = await Supabase.instance.client.rpc(
+        'get_group_conversation_details',
+        params: {'p_conversation_id': widget.conversationId},
+      );
+      if (!mounted) return;
+      final rows = result as List;
+      setState(() {
+        _details = rows.isEmpty
+          ? null
+          : Map<String, dynamic>.from(rows.first as Map);
+        _loading = false;
+        _error = null;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _error = 'Could not load group information.';
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final members = (_details?['members'] as List? ?? const [])
+        .map((item) => Map<String, dynamic>.from(item as Map))
+        .toList();
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Group information'),
+        backgroundColor: Colors.white,
+      ),
+      body: _loading
+        ? const Center(child: CircularProgressIndicator())
+        : _error != null
+          ? Center(child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(_error!, style: const TextStyle(color: _muted)),
+                TextButton(onPressed: _loadDetails, child: const Text('Retry')),
+              ],
+            ))
+          : _details == null
+            ? const Center(child: Text('This group is no longer available.'))
+            : ListView(
+                padding: const EdgeInsets.all(20),
+                children: [
+                  const CircleAvatar(
+                    radius: 36,
+                    backgroundColor: Color(0xFFE8ECF4),
+                    child: Icon(Icons.groups_rounded, size: 34, color: _navy),
+                  ),
+                  const SizedBox(height: 14),
+                  Text(widget.groupTitle,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      color: _navy, fontSize: 21, fontWeight: FontWeight.w800)),
+                  const SizedBox(height: 5),
+                  Text('${members.length} members',
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(color: _muted)),
+                  const SizedBox(height: 24),
+                  Text('MEMBERS',
+                    style: const TextStyle(
+                      color: _muted, fontSize: 11,
+                      fontWeight: FontWeight.w800, letterSpacing: 1.2)),
+                  const SizedBox(height: 8),
+                  ...members.map((member) {
+                    final name = (member['full_name'] ?? member['username']).toString();
+                    final admin = member['role'] == 'admin';
+                    return ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: CircleAvatar(
+                        backgroundColor: const Color(0xFFE8ECF4),
+                        child: Text(name.isEmpty ? '?' : name[0].toUpperCase(),
+                          style: const TextStyle(color: _navy, fontWeight: FontWeight.w700)),
+                      ),
+                      title: Text(name, style: const TextStyle(
+                        color: _navy, fontWeight: FontWeight.w600)),
+                      subtitle: Text('@${member['username']}'),
+                      trailing: admin
+                        ? const Chip(label: Text('Admin'), visualDensity: VisualDensity.compact)
+                        : null,
+                    );
+                  }),
+                ],
+              ),
+    );
+  }
 }
 
 

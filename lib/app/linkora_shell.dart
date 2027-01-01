@@ -712,7 +712,7 @@ class _UpdatesPageState extends State<_UpdatesPage> {
               _createTextStatus();
             } else {
               Navigator.of(context).push<bool>(
-                MaterialPageRoute(builder: (_) => _StatusViewerPage(status: latest)),
+                MaterialPageRoute(builder: (_) => _StatusViewerPage(statuses: _myStatuses, initialIndex: 0)),
               ).then((deleted) { if (deleted == true) _loadStatuses(); });
             }
           },
@@ -754,7 +754,7 @@ class _UpdatesPageState extends State<_UpdatesPage> {
             trailing: const Icon(Icons.chevron_right),
             onTap: () async {
               final deleted = await Navigator.of(context).push<bool>(
-                MaterialPageRoute(builder: (_) => _StatusViewerPage(status: status)),
+                MaterialPageRoute(builder: (_) => _StatusViewerPage(statuses: _myStatuses, initialIndex: _myStatuses.indexOf(status))),
               );
               if (deleted == true) _loadStatuses();
             },
@@ -833,31 +833,41 @@ class _StatusListPreviewState extends State<_StatusListPreview> {
 }
 
 class _StatusViewerPage extends StatefulWidget {
-  const _StatusViewerPage({required this.status});
-  final Map<String, dynamic> status;
+  const _StatusViewerPage({
+    required this.statuses,
+    required this.initialIndex,
+  });
+
+  final List<Map<String, dynamic>> statuses;
+  final int initialIndex;
 
   @override
   State<_StatusViewerPage> createState() => _StatusViewerPageState();
 }
 
 class _StatusViewerPageState extends State<_StatusViewerPage> {
+  late int _index;
   VideoPlayerController? _video;
   String? _mediaUrl;
   String? _error;
   bool _loading = true;
   bool _deleting = false;
 
-  String get _type => (widget.status['status_type'] ?? 'text').toString();
-  String? get _path => widget.status['media_path']?.toString();
+  Map<String, dynamic> get _status => widget.statuses[_index];
+  String get _type => (_status['status_type'] ?? 'text').toString();
+  String? get _path => _status['media_path']?.toString();
 
   @override
   void initState() {
     super.initState();
+    _index = widget.initialIndex.clamp(0, widget.statuses.length - 1);
     _loadMedia();
   }
 
   Future<void> _loadMedia() async {
-    if (_type == 'text' || _path == null || _path!.isEmpty) {
+    final type = _type;
+    final path = _path;
+    if (type == 'text' || path == null || path.isEmpty) {
       if (mounted) setState(() => _loading = false);
       return;
     }
@@ -865,8 +875,8 @@ class _StatusViewerPageState extends State<_StatusViewerPage> {
     VideoPlayerController? pendingVideo;
     try {
       final url = await Supabase.instance.client.storage
-          .from('status-media').createSignedUrl(_path!, 3600);
-      if (_type == 'video') {
+          .from('status-media').createSignedUrl(path, 3600);
+      if (type == 'video') {
         pendingVideo = VideoPlayerController.networkUrl(Uri.parse(url));
         await pendingVideo.initialize();
         await pendingVideo.setLooping(true);
@@ -881,7 +891,7 @@ class _StatusViewerPageState extends State<_StatusViewerPage> {
           _loading = false;
         });
         await pendingVideo.play();
-        pendingVideo = null; // Ownership has moved to _video.
+        pendingVideo = null;
       } else if (mounted) {
         setState(() {
           _mediaUrl = url;
@@ -889,14 +899,27 @@ class _StatusViewerPageState extends State<_StatusViewerPage> {
         });
       }
     } catch (_) {
-      // Dispose the local controller too: _video is assigned only after a
-      // successful initialization, so it cannot clean up earlier failures.
       await pendingVideo?.dispose();
       if (mounted) setState(() {
         _loading = false;
         _error = 'This status media could not be loaded.';
       });
     }
+  }
+
+  Future<void> _showAdjacent(int direction) async {
+    final next = _index + direction;
+    if (next < 0 || next >= widget.statuses.length || _deleting) return;
+    final previousVideo = _video;
+    setState(() {
+      _index = next;
+      _video = null;
+      _mediaUrl = null;
+      _error = null;
+      _loading = true;
+    });
+    await previousVideo?.dispose();
+    if (mounted) await _loadMedia();
   }
 
   Future<void> _deleteStatus() async {
@@ -915,14 +938,13 @@ class _StatusViewerPageState extends State<_StatusViewerPage> {
     setState(() => _deleting = true);
     try {
       final client = Supabase.instance.client;
-      await client.from('status_updates').delete().eq('id', widget.status['id']);
-      // The database row is the source of truth. Storage cleanup is best-effort:
-      // a failed object removal must not make a successfully deleted status look active.
-      if (_path != null && _path!.isNotEmpty) {
+      final path = _path;
+      await client.from('status_updates').delete().eq('id', _status['id']);
+      if (path != null && path.isNotEmpty) {
         try {
-          await client.storage.from('status-media').remove([_path!]);
+          await client.storage.from('status-media').remove([path]);
         } catch (_) {
-          // An orphaned private object can be cleaned up separately.
+          // Storage cleanup is best-effort after the database row is deleted.
         }
       }
       if (mounted) Navigator.of(context).pop(true);
@@ -944,14 +966,15 @@ class _StatusViewerPageState extends State<_StatusViewerPage> {
 
   @override
   Widget build(BuildContext context) {
-    final caption = (widget.status['caption'] ?? widget.status['content'] ?? '').toString();
+    final caption = (_status['caption'] ?? _status['content'] ?? '').toString();
     final isText = _type == 'text';
+    final player = _video;
     return Scaffold(
       backgroundColor: Colors.black,
       appBar: AppBar(
         backgroundColor: Colors.black,
         foregroundColor: Colors.white,
-        title: const Text('My status'),
+        title: Text('My status  ${_index + 1}/${widget.statuses.length}'),
         actions: [
           IconButton(
             tooltip: 'Delete status',
@@ -963,73 +986,106 @@ class _StatusViewerPageState extends State<_StatusViewerPage> {
         ],
       ),
       body: SafeArea(
-        child: Stack(
-          children: [
-            Positioned.fill(
-              child: Center(
-                child: _loading
-                    ? const CircularProgressIndicator()
-                    : _error != null
-                        ? Text(_error!, style: const TextStyle(color: Colors.white))
-                        : isText
-                            ? Padding(
-                                padding: const EdgeInsets.all(28),
-                                child: Text(
-                                  widget.status['content']?.toString() ?? '',
-                                  textAlign: TextAlign.center,
-                                  style: const TextStyle(color: Colors.white, fontSize: 28, fontWeight: FontWeight.w600),
-                                ),
-                              )
-                            : _type == 'video' && _video != null
-                                ? GestureDetector(
-                                    onTap: () {
-                                      final player = _video!;
-                                      setState(() {
-                                        player.value.isPlaying ? player.pause() : player.play();
-                                      });
-                                    },
-                                    child: AspectRatio(
-                                      aspectRatio: _video!.value.aspectRatio,
-                                      child: VideoPlayer(_video!),
-                                    ),
-                                  )
-                                : _mediaUrl != null
-                                    ? InteractiveViewer(
-                                        child: Image.network(
-                                          _mediaUrl!,
-                                          fit: BoxFit.contain,
-                                          errorBuilder: (_, __, ___) => const Text('Image unavailable', style: TextStyle(color: Colors.white)),
-                                        ),
-                                      )
-                                    : const Text('Status unavailable', style: TextStyle(color: Colors.white)),
-              ),
-            ),
-            if (caption.isNotEmpty && !isText)
-              Positioned(
-                left: 20,
-                right: 20,
-                bottom: 24,
-                child: Text(caption, textAlign: TextAlign.center,
-                    style: const TextStyle(color: Colors.white, fontSize: 16, shadows: [Shadow(blurRadius: 8, color: Colors.black)])),
-              ),
-            if (_type == 'video' && _video != null && !_loading)
-              Positioned(
-                left: 0,
-                right: 0,
-                bottom: caption.isNotEmpty ? 72 : 16,
+        child: GestureDetector(
+          onHorizontalDragEnd: (details) {
+            final velocity = details.primaryVelocity ?? 0;
+            if (velocity < -150) _showAdjacent(1);
+            if (velocity > 150) _showAdjacent(-1);
+          },
+          child: Stack(
+            children: [
+              Positioned.fill(
                 child: Center(
-                  child: IconButton.filledTonal(
-                    onPressed: () {
-                      final player = _video!;
-                      setState(() {
-                        player.value.isPlaying ? player.pause() : player.play();
-                      });
-                    },
-                    icon: Icon(_video!.value.isPlaying ? Icons.pause : Icons.play_arrow),
-                  ),
+                  child: _loading
+                      ? const CircularProgressIndicator()
+                      : _error != null
+                          ? Text(_error!, style: const TextStyle(color: Colors.white))
+                          : isText
+                              ? Padding(
+                                  padding: const EdgeInsets.all(28),
+                                  child: Text(
+                                    _status['content']?.toString() ?? '',
+                                    textAlign: TextAlign.center,
+                                    style: const TextStyle(color: Colors.white, fontSize: 28, fontWeight: FontWeight.w600),
+                                  ),
+                                )
+                              : _type == 'video' && player != null
+                                  ? GestureDetector(
+                                      onTap: () {
+                                        setState(() {
+                                          player.value.isPlaying ? player.pause() : player.play();
+                                        });
+                                      },
+                                      child: AspectRatio(
+                                        aspectRatio: player.value.aspectRatio,
+                                        child: VideoPlayer(player),
+                                      ),
+                                    )
+                                  : _mediaUrl != null
+                                      ? InteractiveViewer(
+                                          child: Image.network(
+                                            _mediaUrl!,
+                                            fit: BoxFit.contain,
+                                            errorBuilder: (_, __, ___) => const Text('Image unavailable', style: TextStyle(color: Colors.white)),
+                                          ),
+                                        )
+                                      : const Text('Status unavailable', style: TextStyle(color: Colors.white)),
                 ),
               ),
-          ],
+              if (caption.isNotEmpty && !isText)
+                Positioned(
+                  left: 20,
+                  right: 20,
+                  bottom: 24,
+                  child: Text(caption, textAlign: TextAlign.center,
+                      style: const TextStyle(color: Colors.white, fontSize: 16, shadows: [Shadow(blurRadius: 8, color: Colors.black)])),
+                ),
+              if (_type == 'video' && player != null && !_loading)
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: caption.isNotEmpty ? 72 : 16,
+                  child: Center(
+                    child: IconButton.filledTonal(
+                      onPressed: () {
+                        setState(() {
+                          player.value.isPlaying ? player.pause() : player.play();
+                        });
+                      },
+                      icon: Icon(player.value.isPlaying ? Icons.pause : Icons.play_arrow),
+                    ),
+                  ),
+                ),
+              if (widget.statuses.length > 1) ...[
+                if (_index > 0)
+                  Positioned(
+                    left: 8,
+                    top: 0,
+                    bottom: 0,
+                    child: Center(
+                      child: IconButton(
+                        tooltip: 'Previous status',
+                        onPressed: () => _showAdjacent(-1),
+                        icon: const Icon(Icons.chevron_left, color: Colors.white, size: 34),
+                      ),
+                    ),
+                  ),
+                if (_index < widget.statuses.length - 1)
+                  Positioned(
+                    right: 8,
+                    top: 0,
+                    bottom: 0,
+                    child: Center(
+                      child: IconButton(
+                        tooltip: 'Next status',
+                        onPressed: () => _showAdjacent(1),
+                        icon: const Icon(Icons.chevron_right, color: Colors.white, size: 34),
+                      ),
+                    ),
+                  ),
+              ],
+            ],
+          ),
         ),
       ),
     );

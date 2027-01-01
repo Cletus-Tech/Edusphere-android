@@ -35,9 +35,27 @@ void main() {
     expect(find.byType(CreateAccountScreen), findsOneWidget);
     expect(find.text('Create your account'), findsOneWidget);
     expect(find.byKey(const Key('signup-username')), findsOneWidget);
-    expect(find.byKey(const Key('signup-confirm-email')), findsOneWidget);
     expect(find.byKey(const Key('signup-phone')), findsOneWidget);
+    expect(find.byKey(const Key('signup-password')), findsOneWidget);
     expect(find.byKey(const Key('signup-confirm-password')), findsOneWidget);
+    expect(find.text('Confirm email address'), findsNothing);
+  });
+
+  testWidgets('registration rejects passwords that do not match', (tester) async {
+    await tester.view.setPhysicalSize(const Size(900, 1600));
+    await tester.view.setDevicePixelRatio(1);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(const MaterialApp(home: CreateAccountScreen()));
+    await tester.enterText(find.byKey(const Key('signup-name')), 'Test User');
+    await tester.enterText(find.byKey(const Key('signup-username')), 'test_user');
+    await tester.enterText(find.byKey(const Key('signup-contact')), 'test@example.com');
+    await tester.enterText(find.byKey(const Key('signup-password')), 'Linkora123');
+    await tester.enterText(find.byKey(const Key('signup-confirm-password')), 'Linkora124');
+    await tester.ensureVisible(find.text('Create account'));
+    await tester.tap(find.text('Create account'));
+    await tester.pumpAndSettle();
+    expect(find.text('Passwords do not match'), findsOneWidget);
   });
 
   testWidgets('sign in validates required fields', (tester) async {

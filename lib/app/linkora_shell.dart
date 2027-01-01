@@ -676,6 +676,7 @@ class _ChatScreenState extends State<_ChatScreen> {
       builder: (sheetContext) => SafeArea(child: Wrap(children: [
         ListTile(leading: const Icon(Icons.add_reaction_outlined), title: const Text('React to message'), onTap: () => Navigator.pop(sheetContext, 'react')),
         ListTile(leading: const Icon(Icons.copy_outlined), title: const Text('Copy message'), onTap: () => Navigator.pop(sheetContext, 'copy')),
+        ListTile(leading: const Icon(Icons.forward_outlined), title: const Text('Forward message'), onTap: () => Navigator.pop(sheetContext, 'forward')),
         if (mine) ListTile(leading: const Icon(Icons.edit_outlined), title: const Text('Edit message'), onTap: () => Navigator.pop(sheetContext, 'edit')),
         if (mine) ListTile(leading: const Icon(Icons.delete_outline, color: Colors.red), title: const Text('Delete message', style: TextStyle(color: Colors.red)), onTap: () => Navigator.pop(sheetContext, 'delete')),
       ])),
@@ -688,7 +689,81 @@ class _ChatScreenState extends State<_ChatScreen> {
     }
     if (action == 'edit') await _editMessage(message);
     if (action == 'delete') await _deleteMessage(message);
+    if (action == 'forward') await _forwardMessage(message);
   }
+
+  Future<void> _forwardMessage(Map<String, dynamic> message) async {
+    try {
+      final result = await _client.rpc('list_direct_conversations');
+      final conversations = (result as List)
+          .map((item) => Map<String, dynamic>.from(item as Map))
+          .where((item) => item['conversation_id'].toString() != widget.conversationId)
+          .toList();
+      if (!mounted) return;
+      if (conversations.isEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Start another conversation before forwarding.')),
+        );
+        return;
+      }
+      final selected = await showModalBottomSheet<Map<String, dynamic>>(
+        context: context,
+        isScrollControlled: true,
+        builder: (sheetContext) => SafeArea(
+          child: SizedBox(
+            height: MediaQuery.sizeOf(sheetContext).height * 0.65,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Padding(
+                  padding: EdgeInsets.fromLTRB(20, 18, 20, 10),
+                  child: Text('Forward to', style: TextStyle(
+                    color: _navy, fontSize: 18, fontWeight: FontWeight.w800,
+                  )),
+                ),
+                Expanded(
+                  child: ListView.separated(
+                    itemCount: conversations.length,
+                    separatorBuilder: (_, __) => const Divider(height: 1),
+                    itemBuilder: (context, index) {
+                      final item = conversations[index];
+                      final name = (item['full_name'] ?? item['username'] ?? 'Linkora user').toString();
+                      return ListTile(
+                        leading: CircleAvatar(
+                          backgroundColor: const Color(0xFFE8ECF4),
+                          child: Text(name.isEmpty ? '?' : name[0].toUpperCase()),
+                        ),
+                        title: Text(name),
+                        subtitle: Text('@${item['username'] ?? ''}'),
+                        onTap: () => Navigator.pop(sheetContext, item),
+                      );
+                    },
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      if (selected == null || !mounted) return;
+      await _client.from('messages').insert({
+        'conversation_id': selected['conversation_id'].toString(),
+        'sender_id': _client.auth.currentUser!.id,
+        'body': 'Forwarded: ${message['body']}',
+      });
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Message forwarded.')),
+      );
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Message could not be forwarded: $error')),
+        );
+      }
+    }
+  }
+
   Future<void> _chooseReaction(Map<String, dynamic> message) async {
     const emojis = ['👍', '❤️', '😂', '😮', '😢', '🙏'];
     final emoji = await showModalBottomSheet<String>(

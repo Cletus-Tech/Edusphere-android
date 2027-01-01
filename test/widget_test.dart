@@ -42,10 +42,6 @@ void main() {
   });
 
   testWidgets('registration rejects passwords that do not match', (tester) async {
-    await tester.view.setPhysicalSize(const Size(900, 1600));
-    await tester.view.setDevicePixelRatio(1);
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
     await tester.pumpWidget(const MaterialApp(home: CreateAccountScreen()));
     await tester.enterText(find.byKey(const Key('signup-name')), 'Test User');
     await tester.enterText(find.byKey(const Key('signup-username')), 'test_user');

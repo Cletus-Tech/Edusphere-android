@@ -1188,9 +1188,32 @@ class _ChatScreenState extends State<_ChatScreen> {
                                         padding: const EdgeInsets.all(12),
                                         decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.65), borderRadius: BorderRadius.circular(10)),
                                         child: Row(children: [
-                                          Icon(message['attachment_type'] == 'video' ? Icons.play_circle_outline : Icons.insert_drive_file_outlined, color: _navy),
+                                          Icon(
+                                            message['attachment_type'] == 'video'
+                                              ? Icons.play_circle_outline
+                                              : Icons.insert_drive_file_outlined,
+                                            color: _navy,
+                                          ),
                                           const SizedBox(width: 8),
-                                          Expanded(child: Text(message['attachment_name']?.toString() ?? 'Attachment', maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: _navy, fontSize: 12))),
+                                          Expanded(
+                                            child: Column(
+                                              crossAxisAlignment: CrossAxisAlignment.start,
+                                              mainAxisSize: MainAxisSize.min,
+                                              children: [
+                                                Text(
+                                                  message['attachment_name']?.toString() ?? 'Attachment',
+                                                  maxLines: 2,
+                                                  overflow: TextOverflow.ellipsis,
+                                                  style: const TextStyle(color: _navy, fontSize: 12, fontWeight: FontWeight.w600),
+                                                ),
+                                                if (message['attachment_size'] != null)
+                                                  Text(
+                                                    _formatAttachmentSize(message['attachment_size']),
+                                                    style: const TextStyle(color: _muted, fontSize: 10),
+                                                  ),
+                                              ],
+                                            ),
+                                          ),
                                         ]),
                                       ),
                                     ),
@@ -2475,6 +2498,13 @@ class _CreateGroupDialogState extends State<_CreateGroupDialog> {
 }
 
 
+
+String _formatAttachmentSize(dynamic value) {
+  final bytes = (value as num?)?.toInt() ?? 0;
+  if (bytes < 1024) return '$bytes B';
+  if (bytes < 1024 * 1024) return '${(bytes / 1024).toStringAsFixed(1)} KB';
+  return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
+}
 
 class _ImageAttachmentScreen extends StatelessWidget {
   const _ImageAttachmentScreen({required this.url, required this.fileName});

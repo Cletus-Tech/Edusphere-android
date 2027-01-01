@@ -513,6 +513,7 @@ class _ChatScreenState extends State<_ChatScreen> {
   Map<String, List<Map<String, dynamic>>> _reactions = {};
   bool _loading = true;
   bool _sending = false;
+  Map<String, dynamic>? _replyTo;
   String? _error;
   DateTime? _otherReadAt;
   RealtimeChannel? _channel;
@@ -676,6 +677,7 @@ class _ChatScreenState extends State<_ChatScreen> {
       builder: (sheetContext) => SafeArea(child: Wrap(children: [
         ListTile(leading: const Icon(Icons.add_reaction_outlined), title: const Text('React to message'), onTap: () => Navigator.pop(sheetContext, 'react')),
         ListTile(leading: const Icon(Icons.copy_outlined), title: const Text('Copy message'), onTap: () => Navigator.pop(sheetContext, 'copy')),
+        ListTile(leading: const Icon(Icons.reply_outlined), title: const Text('Reply'), onTap: () => Navigator.pop(sheetContext, 'reply')),
         ListTile(leading: const Icon(Icons.forward_outlined), title: const Text('Forward message'), onTap: () => Navigator.pop(sheetContext, 'forward')),
         if (mine) ListTile(leading: const Icon(Icons.edit_outlined), title: const Text('Edit message'), onTap: () => Navigator.pop(sheetContext, 'edit')),
         if (mine) ListTile(leading: const Icon(Icons.delete_outline, color: Colors.red), title: const Text('Delete message', style: TextStyle(color: Colors.red)), onTap: () => Navigator.pop(sheetContext, 'delete')),
@@ -690,6 +692,7 @@ class _ChatScreenState extends State<_ChatScreen> {
     if (action == 'edit') await _editMessage(message);
     if (action == 'delete') await _deleteMessage(message);
     if (action == 'forward') await _forwardMessage(message);
+    if (action == 'reply' && mounted) setState(() => _replyTo = message);
   }
 
   Future<void> _forwardMessage(Map<String, dynamic> message) async {
@@ -836,8 +839,10 @@ class _ChatScreenState extends State<_ChatScreen> {
         'conversation_id': widget.conversationId,
         'sender_id': userId,
         'body': body,
+        if (_replyTo != null) 'reply_to_message_id': _replyTo!['id'],
       });
       _messageController.clear();
+      if (mounted) setState(() => _replyTo = null);
       await _loadMessages();
     } catch (error) {
       if (mounted) {
@@ -1009,6 +1014,41 @@ class _ChatScreenState extends State<_ChatScreen> {
                       },
                     ),
           ),
+          if (_replyTo != null)
+            Container(
+              margin: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+              padding: const EdgeInsets.fromLTRB(12, 8, 6, 8),
+              decoration: BoxDecoration(
+                color: const Color(0xFFEFF2F7),
+                borderRadius: BorderRadius.circular(12),
+                border: const Border(left: BorderSide(color: _navy, width: 3)),
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text('Replying to message', style: TextStyle(
+                          color: _navy, fontSize: 11, fontWeight: FontWeight.w800,
+                        )),
+                        Text(
+                          _replyTo!['body'].toString(),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(color: _muted, fontSize: 12),
+                        ),
+                      ],
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'Cancel reply',
+                    onPressed: () => setState(() => _replyTo = null),
+                    icon: const Icon(Icons.close, size: 18),
+                  ),
+                ],
+              ),
+            ),
           SafeArea(
             top: false,
             child: Padding(

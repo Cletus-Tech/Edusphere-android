@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:video_player/video_player.dart';
 
 const _navy = Color(0xFF17233D);
 const _muted = Color(0xFF7B8292);
@@ -664,7 +665,7 @@ class _UpdatesPageState extends State<_UpdatesPage> {
     }
     try {
       final rows = await _client.from('status_updates')
-          .select('id, content, created_at, expires_at')
+          .select('id, content, status_type, media_path, caption, created_at, expires_at')
           .eq('user_id', user.id)
           .gt('expires_at', DateTime.now().toUtc().toIso8601String())
           .order('created_at', ascending: false);
@@ -731,10 +732,12 @@ class _UpdatesPageState extends State<_UpdatesPage> {
             title: Text(status['content']?.toString() ?? '', maxLines: 2, overflow: TextOverflow.ellipsis),
             subtitle: Text(_timeLabel(status['created_at']?.toString() ?? '')),
             trailing: const Icon(Icons.chevron_right),
-            onTap: () => showDialog<void>(context: context, builder: (dialogContext) => AlertDialog(
-              title: const Text('My status'), content: Text(status['content']?.toString() ?? ''),
-              actions: [TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Close'))],
-            )),
+            onTap: () async {
+              final deleted = await Navigator.of(context).push<bool>(
+                MaterialPageRoute(builder: (_) => _StatusViewerPage(status: status)),
+              );
+              if (deleted == true) _loadStatuses();
+            },
           ))),
         ],
         const SizedBox(height: 22),
@@ -757,6 +760,197 @@ class _UpdatesPageState extends State<_UpdatesPage> {
         ),
       ]),
     ));
+  }
+}
+
+class _StatusViewerPage extends StatefulWidget {
+  const _StatusViewerPage({required this.status});
+  final Map<String, dynamic> status;
+
+  @override
+  State<_StatusViewerPage> createState() => _StatusViewerPageState();
+}
+
+class _StatusViewerPageState extends State<_StatusViewerPage> {
+  VideoPlayerController? _video;
+  String? _mediaUrl;
+  String? _error;
+  bool _loading = true;
+  bool _deleting = false;
+
+  String get _type => (widget.status['status_type'] ?? 'text').toString();
+  String? get _path => widget.status['media_path']?.toString();
+
+  @override
+  void initState() {
+    super.initState();
+    _loadMedia();
+  }
+
+  Future<void> _loadMedia() async {
+    if (_type == 'text' || _path == null || _path!.isEmpty) {
+      if (mounted) setState(() => _loading = false);
+      return;
+    }
+    try {
+      final url = await Supabase.instance.client.storage
+          .from('status-media').createSignedUrl(_path!, 3600);
+      if (_type == 'video') {
+        final controller = VideoPlayerController.networkUrl(Uri.parse(url));
+        await controller.initialize();
+        await controller.setLooping(true);
+        if (!mounted) {
+          await controller.dispose();
+          return;
+        }
+        setState(() {
+          _video = controller;
+          _mediaUrl = url;
+          _loading = false;
+        });
+        await controller.play();
+      } else if (mounted) {
+        setState(() {
+          _mediaUrl = url;
+          _loading = false;
+        });
+      }
+    } catch (_) {
+      if (mounted) setState(() {
+        _loading = false;
+        _error = 'This status media could not be loaded.';
+      });
+    }
+  }
+
+  Future<void> _deleteStatus() async {
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Delete status?'),
+        content: const Text('This status will be permanently deleted.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('Delete')),
+        ],
+      ),
+    );
+    if (confirm != true || !mounted) return;
+    setState(() => _deleting = true);
+    try {
+      final client = Supabase.instance.client;
+      await client.from('status_updates').delete().eq('id', widget.status['id']);
+      if (_path != null && _path!.isNotEmpty) {
+        await client.storage.from('status-media').remove([_path!]);
+      }
+      if (mounted) Navigator.of(context).pop(true);
+    } catch (_) {
+      if (mounted) {
+        setState(() => _deleting = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Could not delete this status. Please try again.')),
+        );
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _video?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final caption = (widget.status['caption'] ?? widget.status['content'] ?? '').toString();
+    final isText = _type == 'text';
+    return Scaffold(
+      backgroundColor: Colors.black,
+      appBar: AppBar(
+        backgroundColor: Colors.black,
+        foregroundColor: Colors.white,
+        title: const Text('My status'),
+        actions: [
+          IconButton(
+            tooltip: 'Delete status',
+            onPressed: _deleting ? null : _deleteStatus,
+            icon: _deleting
+                ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                : const Icon(Icons.delete_outline),
+          ),
+        ],
+      ),
+      body: SafeArea(
+        child: Stack(
+          children: [
+            Positioned.fill(
+              child: Center(
+                child: _loading
+                    ? const CircularProgressIndicator()
+                    : _error != null
+                        ? Text(_error!, style: const TextStyle(color: Colors.white))
+                        : isText
+                            ? Padding(
+                                padding: const EdgeInsets.all(28),
+                                child: Text(
+                                  widget.status['content']?.toString() ?? '',
+                                  textAlign: TextAlign.center,
+                                  style: const TextStyle(color: Colors.white, fontSize: 28, fontWeight: FontWeight.w600),
+                                ),
+                              )
+                            : _type == 'video' && _video != null
+                                ? GestureDetector(
+                                    onTap: () {
+                                      final player = _video!;
+                                      setState(() {
+                                        player.value.isPlaying ? player.pause() : player.play();
+                                      });
+                                    },
+                                    child: AspectRatio(
+                                      aspectRatio: _video!.value.aspectRatio,
+                                      child: VideoPlayer(_video!),
+                                    ),
+                                  )
+                                : _mediaUrl != null
+                                    ? InteractiveViewer(
+                                        child: Image.network(
+                                          _mediaUrl!,
+                                          fit: BoxFit.contain,
+                                          errorBuilder: (_, __, ___) => const Text('Image unavailable', style: TextStyle(color: Colors.white)),
+                                        ),
+                                      )
+                                    : const Text('Status unavailable', style: TextStyle(color: Colors.white)),
+              ),
+            ),
+            if (caption.isNotEmpty && !isText)
+              Positioned(
+                left: 20,
+                right: 20,
+                bottom: 24,
+                child: Text(caption, textAlign: TextAlign.center,
+                    style: const TextStyle(color: Colors.white, fontSize: 16, shadows: [Shadow(blurRadius: 8, color: Colors.black)])),
+              ),
+            if (_type == 'video' && _video != null && !_loading)
+              Positioned(
+                left: 0,
+                right: 0,
+                bottom: caption.isNotEmpty ? 72 : 16,
+                child: Center(
+                  child: IconButton.filledTonal(
+                    onPressed: () {
+                      final player = _video!;
+                      setState(() {
+                        player.value.isPlaying ? player.pause() : player.play();
+                      });
+                    },
+                    icon: Icon(_video!.value.isPlaying ? Icons.pause : Icons.play_arrow),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
   }
 }
 

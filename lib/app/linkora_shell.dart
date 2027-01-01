@@ -1655,27 +1655,324 @@ class _StatusMessage extends StatelessWidget {
   ]));
 }
 
-class _CommunitiesPage extends StatelessWidget {
+class _CommunitiesPage extends StatefulWidget {
   const _CommunitiesPage();
 
   @override
-  Widget build(BuildContext context) => SafeArea(
-    child: ListView(
-      padding: const EdgeInsets.all(20),
-      children: [
-        const Text('Communities', style: TextStyle(color: _navy, fontSize: 26, fontWeight: FontWeight.w800)),
-        const SizedBox(height: 18),
-        FilledButton.icon(
-          onPressed: () => _showNotReady(context, 'Create community'),
-          icon: const Icon(Icons.add),
-          label: const Text('Create community'),
+  State<_CommunitiesPage> createState() => _CommunitiesPageState();
+}
+
+class _CommunitiesPageState extends State<_CommunitiesPage> {
+  final _client = Supabase.instance.client;
+  List<Map<String, dynamic>> _groups = [];
+  bool _loading = true;
+  bool _creating = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadGroups();
+  }
+
+  Future<void> _loadGroups() async {
+    try {
+      final result = await _client.rpc('list_group_conversations');
+      if (!mounted) return;
+      setState(() {
+        _groups = (result as List)
+            .map((item) => Map<String, dynamic>.from(item as Map))
+            .toList();
+        _loading = false;
+        _error = null;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _error = 'Groups are not available yet. Please try again shortly.';
+      });
+    }
+  }
+
+  Future<void> _createGroup() async {
+    final draft = await showDialog<_GroupDraft>(
+      context: context,
+      builder: (_) => const _CreateGroupDialog(),
+    );
+    if (draft == null || !mounted || _creating) return;
+    setState(() => _creating = true);
+    try {
+      final id = await _client.rpc(
+        'create_group_conversation',
+        params: {
+          'p_title': draft.title,
+          'p_member_ids': draft.memberIds,
+        },
+      );
+      await _loadGroups();
+      if (!mounted) return;
+      final group = _groups.where((item) => item['conversation_id'].toString() == id.toString()).firstOrNull;
+      await Navigator.of(context).push(MaterialPageRoute(
+        builder: (_) => _ChatScreen(
+          conversationId: id.toString(),
+          title: draft.title,
+          username: 'Group conversation',
         ),
-        const SizedBox(height: 22),
-        const _EmptySectionState(icon: Icons.groups_outlined, title: 'Your communities will appear here', message: 'Create a community to bring related groups and people together.'),
-      ],
+      ));
+      if (mounted) await _loadGroups();
+    } catch (_) {
+      if (mounted) {
+        _showMessage(context, 'Could not create the group. Check your connection and try again.');
+      }
+    } finally {
+      if (mounted) setState(() => _creating = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => SafeArea(
+    child: RefreshIndicator(
+      onRefresh: _loadGroups,
+      child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.all(20),
+        children: [
+          const Text('Communities', style: TextStyle(
+            color: _navy, fontSize: 26, fontWeight: FontWeight.w800)),
+          const SizedBox(height: 6),
+          const Text('Bring people together in group conversations.',
+            style: TextStyle(color: _muted)),
+          const SizedBox(height: 18),
+          FilledButton.icon(
+            onPressed: _creating ? null : _createGroup,
+            icon: _creating
+              ? const SizedBox(width: 18, height: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+              : const Icon(Icons.group_add_outlined),
+            label: Text(_creating ? 'Creating group…' : 'Create group'),
+          ),
+          const SizedBox(height: 20),
+          if (_loading)
+            const Padding(
+              padding: EdgeInsets.all(42),
+              child: Center(child: CircularProgressIndicator()),
+            )
+          else if (_error != null)
+            Padding(
+              padding: const EdgeInsets.all(24),
+              child: Column(children: [
+                const Icon(Icons.cloud_off_outlined, size: 42, color: _muted),
+                const SizedBox(height: 10),
+                Text(_error!, textAlign: TextAlign.center,
+                  style: const TextStyle(color: _muted)),
+                TextButton(onPressed: _loadGroups, child: const Text('Retry')),
+              ]),
+            )
+          else if (_groups.isEmpty)
+            const _EmptySectionState(
+              icon: Icons.groups_outlined,
+              title: 'Start your first group',
+              message: 'Create a group, choose people and start sharing messages together.',
+            )
+          else
+            ..._groups.map((group) {
+              final title = (group['title'] ?? 'Group').toString();
+              final count = (group['member_count'] as num?)?.toInt() ?? 0;
+              final preview = (group['last_message'] ?? 'No messages yet').toString();
+              final time = _groupListTime(group['last_message_at']);
+              return Card(
+                elevation: 0,
+                color: Colors.white,
+                margin: const EdgeInsets.only(bottom: 8),
+                child: ListTile(
+                  leading: const CircleAvatar(
+                    backgroundColor: Color(0xFFE8ECF4),
+                    child: Icon(Icons.groups_rounded, color: _navy),
+                  ),
+                  title: Text(title, style: const TextStyle(
+                    color: _navy, fontWeight: FontWeight.w700)),
+                  subtitle: Text('$count members · $preview',
+                    maxLines: 1, overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(color: _muted)),
+                  trailing: time.isEmpty ? const Icon(Icons.chevron_right) :
+                    Column(mainAxisSize: MainAxisSize.min, children: [
+                      Text(time, style: const TextStyle(color: _muted, fontSize: 10)),
+                      const Icon(Icons.chevron_right, size: 18),
+                    ]),
+                  onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                    builder: (_) => _ChatScreen(
+                      conversationId: group['conversation_id'].toString(),
+                      title: title,
+                      username: 'Group · $count members',
+                    ),
+                  )).then((_) => _loadGroups()),
+                ),
+              );
+            }),
+        ],
+      ),
     ),
   );
 }
+
+String _groupListTime(dynamic value) {
+  if (value == null) return '';
+  final date = DateTime.tryParse(value.toString())?.toLocal();
+  if (date == null) return '';
+  final now = DateTime.now();
+  if (date.year == now.year && date.month == now.month && date.day == now.day) {
+    return '${date.hour.toString().padLeft(2, '0')}:${date.minute.toString().padLeft(2, '0')}';
+  }
+  return '${date.day.toString().padLeft(2, '0')}/${date.month.toString().padLeft(2, '0')}';
+}
+
+class _GroupDraft {
+  const _GroupDraft({required this.title, required this.memberIds});
+  final String title;
+  final List<String> memberIds;
+}
+
+class _CreateGroupDialog extends StatefulWidget {
+  const _CreateGroupDialog();
+
+  @override
+  State<_CreateGroupDialog> createState() => _CreateGroupDialogState();
+}
+
+class _CreateGroupDialogState extends State<_CreateGroupDialog> {
+  final _title = TextEditingController();
+  final _search = TextEditingController();
+  final Set<String> _selected = {};
+  List<Map<String, dynamic>> _results = [];
+  Timer? _debounce;
+  bool _searching = false;
+  String? _error;
+
+  Future<void> _findPeople(String value) async {
+    _debounce?.cancel();
+    if (value.trim().length < 2) {
+      setState(() { _results = []; _searching = false; _error = null; });
+      return;
+    }
+    _debounce = Timer(const Duration(milliseconds: 300), () async {
+      if (!mounted) return;
+      setState(() { _searching = true; _error = null; });
+      try {
+        final result = await Supabase.instance.client.rpc(
+          'search_linkora_users',
+          params: {'search_term': value.trim()},
+        );
+        if (!mounted) return;
+        setState(() {
+          _results = (result as List)
+              .map((item) => Map<String, dynamic>.from(item as Map))
+              .toList();
+          _searching = false;
+        });
+      } catch (_) {
+        if (!mounted) return;
+        setState(() { _searching = false; _error = 'People search is unavailable.'; });
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _debounce?.cancel();
+    _title.dispose();
+    _search.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('Create a group'),
+    content: SizedBox(
+      width: 440,
+      child: Column(mainAxisSize: MainAxisSize.min, children: [
+        TextField(
+          controller: _title,
+          maxLength: 60,
+          decoration: const InputDecoration(
+            labelText: 'Group name',
+            hintText: 'e.g. Project team',
+          ),
+        ),
+        const SizedBox(height: 8),
+        TextField(
+          controller: _search,
+          onChanged: _findPeople,
+          decoration: const InputDecoration(
+            labelText: 'Add people',
+            hintText: 'Search name or username',
+            prefixIcon: Icon(Icons.search),
+          ),
+        ),
+        if (_searching) const LinearProgressIndicator(),
+        if (_error != null) Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: Text(_error!, style: const TextStyle(color: Colors.red)),
+        ),
+        if (_selected.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: Text('${_selected.length} people selected',
+                style: const TextStyle(color: _navy, fontWeight: FontWeight.w600)),
+            ),
+          ),
+        if (_results.isNotEmpty)
+          SizedBox(
+            height: 220,
+            child: ListView.builder(
+              shrinkWrap: true,
+              itemCount: _results.length,
+              itemBuilder: (context, index) {
+                final user = _results[index];
+                final id = user['id'].toString();
+                final selected = _selected.contains(id);
+                return CheckboxListTile(
+                  value: selected,
+                  dense: true,
+                  controlAffinity: ListTileControlAffinity.leading,
+                  title: Text(user['full_name'].toString()),
+                  subtitle: Text('@${user['username']}'),
+                  onChanged: (value) => setState(() {
+                    if (value == true) {
+                      if (_selected.length < 255) _selected.add(id);
+                    } else {
+                      _selected.remove(id);
+                    }
+                  }),
+                );
+              },
+            ),
+          ),
+        if (_search.text.trim().length < 2)
+          const Padding(
+            padding: EdgeInsets.only(top: 12),
+            child: Text('Search and select at least one person.'),
+          ),
+      ]),
+    ),
+    actions: [
+      TextButton(onPressed: () => Navigator.pop(context),
+        child: const Text('Cancel')),
+      FilledButton(
+        onPressed: _title.text.trim().length < 2 || _selected.isEmpty
+          ? null
+          : () => Navigator.pop(context, _GroupDraft(
+              title: _title.text.trim(),
+              memberIds: _selected.toList(),
+            )),
+        child: const Text('Create group'),
+      ),
+    ],
+  );
+}
+
 
 class _CallsPage extends StatelessWidget {
   const _CallsPage();

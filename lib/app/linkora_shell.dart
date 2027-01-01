@@ -870,7 +870,8 @@ class _ChatScreenState extends State<_ChatScreen> {
     if (choice == null || !mounted) return;
     if (choice == 'document') {
       final result = await FilePicker.platform.pickFiles(
-        type: FileType.any,
+        type: FileType.custom,
+        allowedExtensions: ['pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'txt', 'csv', 'zip'],
         allowMultiple: false,
         withData: true,
       );

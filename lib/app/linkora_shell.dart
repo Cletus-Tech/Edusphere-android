@@ -718,7 +718,14 @@ class _UpdatesPageState extends State<_UpdatesPage> {
           },
           child: Padding(padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14), child: Row(children: [
             Stack(children: [
-              CircleAvatar(radius: 25, backgroundColor: _navy.withValues(alpha: .10), child: const Icon(Icons.person_outline, color: _navy)),
+              if (latest == null)
+                CircleAvatar(
+                  radius: 25,
+                  backgroundColor: _navy.withValues(alpha: .10),
+                  child: const Icon(Icons.person_outline, color: _navy),
+                )
+              else
+                _StatusListPreview(status: latest),
               Positioned(right: 0, bottom: 0, child: Container(
                 decoration: const BoxDecoration(color: _navy, shape: BoxShape.circle),
                 padding: const EdgeInsets.all(3), child: const Icon(Icons.add, size: 13, color: Colors.white),

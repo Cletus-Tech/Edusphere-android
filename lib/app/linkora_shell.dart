@@ -510,6 +510,7 @@ class _ChatScreenState extends State<_ChatScreen> {
   final _scrollController = ScrollController();
   bool _searching = false;
   List<Map<String, dynamic>> _messages = [];
+  Map<String, List<Map<String, dynamic>>> _reactions = {};
   bool _loading = true;
   bool _sending = false;
   String? _error;
@@ -557,6 +558,23 @@ class _ChatScreenState extends State<_ChatScreen> {
         .eq('conversation_id', widget.conversationId)
         .isFilter('deleted_at', null)
         .order('created_at');
+      final messageRows = (result as List)
+          .map((item) => Map<String, dynamic>.from(item))
+          .toList();
+      Map<String, List<Map<String, dynamic>>> reactionGroups = {};
+      if (messageRows.isNotEmpty) {
+        try {
+          final reactionRows = await _client.from('message_reactions')
+              .select('message_id, user_id, emoji')
+              .inFilter('message_id', messageRows.map((m) => m['id'].toString()).toList());
+          for (final row in reactionRows as List) {
+            final reaction = Map<String, dynamic>.from(row);
+            reactionGroups.putIfAbsent(reaction['message_id'].toString(), () => []).add(reaction);
+          }
+        } catch (_) {
+          // Messages remain readable while the optional reactions migration is pending.
+        }
+      }
       if (!mounted) return;
       DateTime? otherReadAt;
       try {
@@ -570,9 +588,8 @@ class _ChatScreenState extends State<_ChatScreen> {
       }
       if (!mounted) return;
       setState(() {
-        _messages = (result as List)
-          .map((item) => Map<String, dynamic>.from(item))
-          .toList();
+        _messages = messageRows;
+        _reactions = reactionGroups;
         _otherReadAt = otherReadAt;
         _loading = false;
         _error = null;
@@ -651,12 +668,14 @@ class _ChatScreenState extends State<_ChatScreen> {
     final action = await showModalBottomSheet<String>(
       context: context,
       builder: (sheetContext) => SafeArea(child: Wrap(children: [
+        ListTile(leading: const Icon(Icons.add_reaction_outlined), title: const Text('React to message'), onTap: () => Navigator.pop(sheetContext, 'react')),
         ListTile(leading: const Icon(Icons.copy_outlined), title: const Text('Copy message'), onTap: () => Navigator.pop(sheetContext, 'copy')),
         if (mine) ListTile(leading: const Icon(Icons.edit_outlined), title: const Text('Edit message'), onTap: () => Navigator.pop(sheetContext, 'edit')),
         if (mine) ListTile(leading: const Icon(Icons.delete_outline, color: Colors.red), title: const Text('Delete message', style: TextStyle(color: Colors.red)), onTap: () => Navigator.pop(sheetContext, 'delete')),
       ])),
     );
     if (!mounted || action == null) return;
+    if (action == 'react') await _chooseReaction(message);
     if (action == 'copy') {
       await Clipboard.setData(ClipboardData(text: message['body'].toString()));
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Message copied.')));
@@ -664,6 +683,56 @@ class _ChatScreenState extends State<_ChatScreen> {
     if (action == 'edit') await _editMessage(message);
     if (action == 'delete') await _deleteMessage(message);
   }
+  Future<void> _chooseReaction(Map<String, dynamic> message) async {
+    const emojis = ['👍', '❤️', '😂', '😮', '😢', '🙏'];
+    final emoji = await showModalBottomSheet<String>(
+      context: context,
+      builder: (sheetContext) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 18, horizontal: 12),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+            children: emojis.map((value) => IconButton(
+              tooltip: value,
+              iconSize: 28,
+              onPressed: () => Navigator.pop(sheetContext, value),
+              icon: Text(value, style: const TextStyle(fontSize: 25)),
+            )).toList(),
+          ),
+        ),
+      ),
+    );
+    if (emoji != null) await _toggleReaction(message, emoji);
+  }
+
+  Future<void> _toggleReaction(Map<String, dynamic> message, String emoji) async {
+    final userId = _client.auth.currentUser?.id;
+    if (userId == null) return;
+    try {
+      final existing = (_reactions[message['id'].toString()] ?? []).any(
+        (r) => r['user_id'] == userId && r['emoji'] == emoji,
+      );
+      if (existing) {
+        await _client.from('message_reactions').delete()
+            .eq('message_id', message['id'].toString())
+            .eq('user_id', userId).eq('emoji', emoji);
+      } else {
+        await _client.from('message_reactions').insert({
+          'message_id': message['id'].toString(),
+          'user_id': userId,
+          'emoji': emoji,
+        });
+      }
+      await _loadMessages();
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Reaction could not be saved: $error')),
+        );
+      }
+    }
+  }
+
   Future<void> _markConversationRead() async {
     final userId = _client.auth.currentUser?.id;
     if (userId == null) return;
@@ -804,6 +873,34 @@ class _ChatScreenState extends State<_ChatScreen> {
                                   alignment: Alignment.centerLeft,
                                   child: Text(message['body'].toString(), style: const TextStyle(color: _navy, height: 1.35)),
                                 ),
+                                final reactionRows = _reactions[message['id'].toString()] ?? [];
+                                if (reactionRows.isNotEmpty) ...[
+                                  const SizedBox(height: 6),
+                                  Wrap(
+                                    alignment: mine ? WrapAlignment.end : WrapAlignment.start,
+                                    spacing: 4,
+                                    runSpacing: 3,
+                                    children: () {
+                                      final counts = <String, int>{};
+                                      for (final reaction in reactionRows) {
+                                        final emoji = reaction['emoji'].toString();
+                                        counts[emoji] = (counts[emoji] ?? 0) + 1;
+                                      }
+                                      return counts.entries.map((entry) => InkWell(
+                                        borderRadius: BorderRadius.circular(14),
+                                        onTap: () => _toggleReaction(message, entry.key),
+                                        child: Container(
+                                          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                                          decoration: BoxDecoration(
+                                            color: const Color(0xFFF2F4F8),
+                                            borderRadius: BorderRadius.circular(14),
+                                          ),
+                                          child: Text('${entry.key} ${entry.value}', style: const TextStyle(fontSize: 11)),
+                                        ),
+                                      )).toList();
+                                    }(),
+                                  ),
+                                ],
                                 const SizedBox(height: 3),
                                 Text(
                                   message['id'] == lastOwnMessageId &&

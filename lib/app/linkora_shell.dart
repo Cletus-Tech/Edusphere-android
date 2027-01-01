@@ -1668,11 +1668,34 @@ class _CommunitiesPageState extends State<_CommunitiesPage> {
   bool _loading = true;
   bool _creating = false;
   String? _error;
+  RealtimeChannel? _groupChannel;
+  Timer? _refreshDebounce;
 
   @override
   void initState() {
     super.initState();
     _loadGroups();
+    _groupChannel = _client
+        .channel('linkora-group-list-${_client.auth.currentUser?.id ?? 'guest'}')
+        .onPostgresChanges(
+          event: PostgresChangeEvent.all,
+          schema: 'public',
+          table: 'messages',
+          callback: (_) {
+            _refreshDebounce?.cancel();
+            _refreshDebounce = Timer(const Duration(milliseconds: 400), () {
+              if (mounted) _loadGroups();
+            });
+          },
+        )
+        .subscribe();
+  }
+
+  @override
+  void dispose() {
+    _refreshDebounce?.cancel();
+    if (_groupChannel != null) _client.removeChannel(_groupChannel!);
+    super.dispose();
   }
 
   Future<void> _loadGroups() async {

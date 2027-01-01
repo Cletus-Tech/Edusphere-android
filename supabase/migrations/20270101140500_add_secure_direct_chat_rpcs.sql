@@ -76,3 +76,39 @@ $$;
 
 revoke all on function public.create_direct_conversation(uuid) from public, anon;
 grant execute on function public.create_direct_conversation(uuid) to authenticated;
+
+
+create or replace function public.list_direct_conversations()
+returns table (
+  conversation_id uuid,
+  other_user_id uuid,
+  username text,
+  full_name text,
+  last_message text,
+  last_message_at timestamptz
+)
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select c.id, other_member.user_id, p.username, p.full_name,
+         latest.body, latest.created_at
+  from public.conversations c
+  join public.conversation_members mine
+    on mine.conversation_id = c.id and mine.user_id = auth.uid()
+  join public.conversation_members other_member
+    on other_member.conversation_id = c.id and other_member.user_id <> auth.uid()
+  join public.profiles p on p.id = other_member.user_id
+  left join lateral (
+    select m.body, m.created_at
+    from public.messages m
+    where m.conversation_id = c.id and m.deleted_at is null
+    order by m.created_at desc
+    limit 1
+  ) latest on true
+  where auth.uid() is not null and c.kind = 'direct'
+  order by coalesce(latest.created_at, c.created_at) desc;
+$$;
+revoke all on function public.list_direct_conversations() from public, anon;
+grant execute on function public.list_direct_conversations() to authenticated;

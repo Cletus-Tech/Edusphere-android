@@ -786,7 +786,6 @@ class _StatusListPreview extends StatefulWidget {
 
 class _StatusListPreviewState extends State<_StatusListPreview> {
   String? _url;
-  bool _failed = false;
 
   @override
   void initState() {
@@ -803,7 +802,7 @@ class _StatusListPreviewState extends State<_StatusListPreview> {
           .from('status-media').createSignedUrl(path, 3600);
       if (mounted) setState(() => _url = url);
     } catch (_) {
-      if (mounted) setState(() => _failed = true);
+      // Keep the neutral image icon when a private preview cannot be loaded.
     }
   }
 

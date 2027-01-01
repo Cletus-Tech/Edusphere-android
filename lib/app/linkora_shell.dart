@@ -707,9 +707,11 @@ class _ChatScreenState extends State<_ChatScreen> {
     final visibleMessages = query.isEmpty
         ? _messages
         : _messages.where((message) => message['body'].toString().toLowerCase().contains(query)).toList();
-    final lastOwnMessageIndex = visibleMessages.lastIndexWhere(
+    final lastOwnMessage = _messages.lastWhere(
       (message) => message['sender_id'] == myId,
+      orElse: () => <String, dynamic>{},
     );
+    final lastOwnMessageId = lastOwnMessage['id'];
     return Scaffold(
       appBar: AppBar(
         backgroundColor: Colors.white,
@@ -793,7 +795,7 @@ class _ChatScreenState extends State<_ChatScreen> {
                                 ),
                                 const SizedBox(height: 3),
                                 Text(
-                                  index == lastOwnMessageIndex &&
+                                  message['id'] == lastOwnMessageId &&
                                           _otherReadAt != null &&
                                           time != null &&
                                           !time.isAfter(_otherReadAt!)
@@ -801,7 +803,7 @@ class _ChatScreenState extends State<_ChatScreen> {
                                       : timeText,
                                   style: TextStyle(
                                     fontSize: 10,
-                                    color: index == lastOwnMessageIndex &&
+                                    color: message['id'] == lastOwnMessageId &&
                                             _otherReadAt != null &&
                                             time != null &&
                                             !time.isAfter(_otherReadAt!)

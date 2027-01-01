@@ -839,6 +839,10 @@ class _StatusViewerPageState extends State<_StatusViewerPage> {
         });
       }
     } catch (_) {
+      if (_video != null) {
+        await _video!.dispose();
+        _video = null;
+      }
       if (mounted) setState(() {
         _loading = false;
         _error = 'This status media could not be loaded.';
@@ -863,8 +867,14 @@ class _StatusViewerPageState extends State<_StatusViewerPage> {
     try {
       final client = Supabase.instance.client;
       await client.from('status_updates').delete().eq('id', widget.status['id']);
+      // The database row is the source of truth. Storage cleanup is best-effort:
+      // a failed object removal must not make a successfully deleted status look active.
       if (_path != null && _path!.isNotEmpty) {
-        await client.storage.from('status-media').remove([_path!]);
+        try {
+          await client.storage.from('status-media').remove([_path!]);
+        } catch (_) {
+          // An orphaned private object can be cleaned up separately.
+        }
       }
       if (mounted) Navigator.of(context).pop(true);
     } catch (_) {
@@ -1139,6 +1149,13 @@ class _CreateMediaStatusPageState extends State<_CreateMediaStatusPage> {
     final extension = file.name.contains('.') ? file.name.split('.').last.toLowerCase() : (_isVideo ? 'mp4' : 'jpg');
     final path = '${user.id}/${DateTime.now().microsecondsSinceEpoch}.$extension';
     try {
+      final fileSize = await file.length();
+      if (fileSize > 50 * 1024 * 1024) {
+        throw const FormatException('Media must be 50 MB or smaller.');
+      }
+      if (fileSize == 0) {
+        throw const FormatException('The selected media file is empty.');
+      }
       final bytes = await file.readAsBytes();
       await client.storage.from('status-media').uploadBinary(
         path, bytes,
@@ -1152,6 +1169,8 @@ class _CreateMediaStatusPageState extends State<_CreateMediaStatusPage> {
         'content': _caption.text.trim().isEmpty ? (_isVideo ? 'Video status' : 'Image status') : _caption.text.trim(),
       });
       if (mounted) Navigator.of(context).pop(true);
+    } on FormatException catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error.message)));
     } on StorageException catch (error) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error.message)));
     } on PostgrestException catch (error) {

@@ -512,11 +512,16 @@ class _ChatScreenState extends State<_ChatScreen> {
   String? _error;
   DateTime? _otherReadAt;
   RealtimeChannel? _channel;
+  Timer? _readReceiptTimer;
 
   @override
   void initState() {
     super.initState();
     _loadMessages();
+    _readReceiptTimer = Timer.periodic(
+      const Duration(seconds: 8),
+      (_) => _refreshReadReceipt(),
+    );
     _channel = _client.channel('linkora-chat-${widget.conversationId}')
       .onPostgresChanges(
         event: PostgresChangeEvent.all,
@@ -534,6 +539,7 @@ class _ChatScreenState extends State<_ChatScreen> {
 
   @override
   void dispose() {
+    _readReceiptTimer?.cancel();
     _client.removeChannel(_channel!);
     _messageController.dispose();
     _scrollController.dispose();
@@ -576,6 +582,20 @@ class _ChatScreenState extends State<_ChatScreen> {
     } catch (error) {
       if (!mounted) return;
       setState(() { _loading = false; _error = 'Unable to load messages.'; });
+    }
+  }
+
+  Future<void> _refreshReadReceipt() async {
+    try {
+      final value = await _client.rpc(
+        'get_direct_conversation_read_at',
+        params: {'p_conversation_id': widget.conversationId},
+      );
+      final next = value == null ? null : DateTime.tryParse(value.toString())?.toLocal();
+      if (!mounted || next == _otherReadAt) return;
+      setState(() => _otherReadAt = next);
+    } catch (_) {
+      // Read receipts are best-effort and never block chat use.
     }
   }
 

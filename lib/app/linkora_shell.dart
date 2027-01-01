@@ -538,6 +538,12 @@ class _ChatScreenState extends State<_ChatScreen> {
         ),
         callback: (_) => _loadMessages(),
       )
+      .onPostgresChanges(
+        event: PostgresChangeEvent.all,
+        schema: 'public',
+        table: 'message_reactions',
+        callback: (_) => _loadMessages(),
+      )
       .subscribe();
   }
 

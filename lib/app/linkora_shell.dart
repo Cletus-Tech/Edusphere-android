@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
@@ -868,7 +869,7 @@ class _CreateMediaStatusPageState extends State<_CreateMediaStatusPage> {
     setState(() => _uploading = true);
     final client = Supabase.instance.client;
     final extension = file.name.contains('.') ? file.name.split('.').last.toLowerCase() : (_isVideo ? 'mp4' : 'jpg');
-    final path = '\${user.id}/\${DateTime.now().microsecondsSinceEpoch}.$extension';
+    final path = '${user.id}/${DateTime.now().microsecondsSinceEpoch}.$extension';
     try {
       final bytes = await file.readAsBytes();
       await client.storage.from('status-media').uploadBinary(

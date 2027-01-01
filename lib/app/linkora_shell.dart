@@ -741,17 +741,7 @@ class _UpdatesPageState extends State<_UpdatesPage> {
         if (latest != null) ...[
           const SizedBox(height: 8),
           ..._myStatuses.map((status) => Card(child: ListTile(
-            leading: CircleAvatar(
-              backgroundColor: _navy.withValues(alpha: .10),
-              child: Icon(
-                status['status_type'] == 'video'
-                    ? Icons.play_circle_outline
-                    : status['status_type'] == 'image'
-                        ? Icons.image_outlined
-                        : Icons.text_fields,
-                color: _navy,
-              ),
-            ),
+            leading: _StatusListPreview(status: status),
             title: Text(status['content']?.toString() ?? '', maxLines: 2, overflow: TextOverflow.ellipsis),
             subtitle: Text(_timeLabel(status['created_at']?.toString() ?? '')),
             trailing: const Icon(Icons.chevron_right),
@@ -783,6 +773,56 @@ class _UpdatesPageState extends State<_UpdatesPage> {
         ),
       ]),
     ));
+  }
+}
+
+class _StatusListPreview extends StatefulWidget {
+  const _StatusListPreview({required this.status});
+  final Map<String, dynamic> status;
+
+  @override
+  State<_StatusListPreview> createState() => _StatusListPreviewState();
+}
+
+class _StatusListPreviewState extends State<_StatusListPreview> {
+  String? _url;
+  bool _failed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadPreview();
+  }
+
+  Future<void> _loadPreview() async {
+    final type = widget.status['status_type']?.toString();
+    final path = widget.status['media_path']?.toString();
+    if (type != 'image' || path == null || path.isEmpty) return;
+    try {
+      final url = await Supabase.instance.client.storage
+          .from('status-media').createSignedUrl(path, 3600);
+      if (mounted) setState(() => _url = url);
+    } catch (_) {
+      if (mounted) setState(() => _failed = true);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final type = widget.status['status_type']?.toString() ?? 'text';
+    final fallbackIcon = type == 'video'
+        ? Icons.play_circle_outline
+        : type == 'image'
+            ? Icons.image_outlined
+            : Icons.text_fields;
+    return CircleAvatar(
+      radius: 25,
+      backgroundColor: _navy.withValues(alpha: .10),
+      backgroundImage: type == 'image' && _url != null ? NetworkImage(_url!) : null,
+      child: type == 'image' && _url != null
+          ? null
+          : Icon(fallbackIcon, color: _navy),
+    );
   }
 }
 

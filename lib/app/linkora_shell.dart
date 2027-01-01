@@ -854,6 +854,7 @@ class _ChatScreenState extends State<_ChatScreen> {
                         final time = DateTime.tryParse(message['created_at'].toString())?.toLocal();
                         final timeText = time == null ? '' :
                           '${time.hour.toString().padLeft(2, '0')}:${time.minute.toString().padLeft(2, '0')}';
+                        final reactionRows = _reactions[message['id'].toString()] ?? [];
                         return Align(
                           alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
                           child: GestureDetector(
@@ -873,7 +874,6 @@ class _ChatScreenState extends State<_ChatScreen> {
                                   alignment: Alignment.centerLeft,
                                   child: Text(message['body'].toString(), style: const TextStyle(color: _navy, height: 1.35)),
                                 ),
-                                final reactionRows = _reactions[message['id'].toString()] ?? [];
                                 if (reactionRows.isNotEmpty) ...[
                                   const SizedBox(height: 6),
                                   Wrap(

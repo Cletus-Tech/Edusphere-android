@@ -1756,7 +1756,9 @@ class _CommunitiesPageState extends State<_CommunitiesPage> {
       if (mounted) await _loadGroups();
     } catch (_) {
       if (mounted) {
-        _showMessage(context, 'Could not create the group. Check your connection and try again.');
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Could not create the group. Check your connection and try again.')),
+        );
       }
     } finally {
       if (mounted) setState(() => _creating = false);

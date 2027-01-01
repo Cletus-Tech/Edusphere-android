@@ -506,7 +506,9 @@ class _ChatScreen extends StatefulWidget {
 class _ChatScreenState extends State<_ChatScreen> {
   final _client = Supabase.instance.client;
   final _messageController = TextEditingController();
+  final _searchController = TextEditingController();
   final _scrollController = ScrollController();
+  bool _searching = false;
   List<Map<String, dynamic>> _messages = [];
   bool _loading = true;
   bool _sending = false;
@@ -543,6 +545,7 @@ class _ChatScreenState extends State<_ChatScreen> {
     _readReceiptTimer?.cancel();
     _client.removeChannel(_channel!);
     _messageController.dispose();
+    _searchController.dispose();
     _scrollController.dispose();
     super.dispose();
   }
@@ -700,7 +703,11 @@ class _ChatScreenState extends State<_ChatScreen> {
   @override
   Widget build(BuildContext context) {
     final myId = _client.auth.currentUser?.id;
-    final lastOwnMessageIndex = _messages.lastIndexWhere(
+    final query = _searchController.text.trim().toLowerCase();
+    final visibleMessages = query.isEmpty
+        ? _messages
+        : _messages.where((message) => message['body'].toString().toLowerCase().contains(query)).toList();
+    final lastOwnMessageIndex = visibleMessages.lastIndexWhere(
       (message) => message['sender_id'] == myId,
     );
     return Scaffold(
@@ -710,13 +717,42 @@ class _ChatScreenState extends State<_ChatScreen> {
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(widget.title, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
-            Text('@${widget.username}', style: const TextStyle(fontSize: 11, color: _muted)),
+            Text(_searching ? 'Search messages' : widget.title, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+            if (!_searching) Text('@${widget.username}', style: const TextStyle(fontSize: 11, color: _muted)),
           ],
         ),
+        actions: [
+          IconButton(
+            tooltip: _searching ? 'Close search' : 'Search messages',
+            onPressed: () {
+              setState(() {
+                _searching = !_searching;
+                _searchController.clear();
+              });
+            },
+            icon: Icon(_searching ? Icons.close : Icons.search),
+          ),
+        ],
       ),
       body: Column(
         children: [
+          if (_searching)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+              child: TextField(
+                controller: _searchController,
+                autofocus: true,
+                onChanged: (_) => setState(() {}),
+                decoration: InputDecoration(
+                  hintText: 'Search in this conversation',
+                  prefixIcon: const Icon(Icons.search),
+                  suffixText: '${visibleMessages.length} found',
+                  filled: true,
+                  fillColor: Colors.white,
+                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none),
+                ),
+              ),
+            ),
           Expanded(
             child: _loading
               ? const Center(child: CircularProgressIndicator())
@@ -724,12 +760,14 @@ class _ChatScreenState extends State<_ChatScreen> {
                 ? Center(child: Text(_error!))
                 : _messages.isEmpty
                   ? const Center(child: Text('Say hello and start the conversation.', style: TextStyle(color: _muted)))
-                  : ListView.builder(
+                  : visibleMessages.isEmpty
+                    ? const Center(child: Text('No matching messages found.', style: TextStyle(color: _muted)))
+                    : ListView.builder(
                       controller: _scrollController,
                       padding: const EdgeInsets.fromLTRB(14, 18, 14, 18),
-                      itemCount: _messages.length,
+                      itemCount: visibleMessages.length,
                       itemBuilder: (context, index) {
-                        final message = _messages[index];
+                        final message = visibleMessages[index];
                         final mine = message['sender_id'] == myId;
                         final time = DateTime.tryParse(message['created_at'].toString())?.toLocal();
                         final timeText = time == null ? '' :

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 const _navy = Color(0xFF17233D);
@@ -720,7 +721,7 @@ class _UpdatesPageState extends State<_UpdatesPage> {
               Text(latest == null ? 'Tap to add a status update' : 'Tap to view your latest update', style: const TextStyle(color: _muted, fontSize: 12)),
             ])),
             IconButton(tooltip: 'Create text status', onPressed: _createTextStatus, icon: const Icon(Icons.edit_outlined, color: _navy)),
-            IconButton(tooltip: 'Create photo or video status', onPressed: () => _showNotReady(context, 'Photo and video status'), icon: const Icon(Icons.camera_alt_outlined, color: _navy)),
+            IconButton(tooltip: 'Create photo or video status', onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const _CreateMediaStatusPage())), icon: const Icon(Icons.camera_alt_outlined, color: _navy)),
           ])),
         )),
         if (latest != null) ...[
@@ -829,6 +830,123 @@ class _CreateTextStatusPageState extends State<_CreateTextStatusPage> {
       ])),
     ]),
   );
+}
+
+
+class _CreateMediaStatusPage extends StatefulWidget {
+  const _CreateMediaStatusPage();
+  @override
+  State<_CreateMediaStatusPage> createState() => _CreateMediaStatusPageState();
+}
+
+class _CreateMediaStatusPageState extends State<_CreateMediaStatusPage> {
+  final _picker = ImagePicker();
+  final _caption = TextEditingController();
+  XFile? _file;
+  bool _isVideo = false;
+  bool _uploading = false;
+
+  @override
+  void dispose() { _caption.dispose(); super.dispose(); }
+
+  Future<void> _choose(bool video, ImageSource source) async {
+    try {
+      final picked = video
+          ? await _picker.pickVideo(source: source, maxDuration: const Duration(seconds: 30))
+          : await _picker.pickImage(source: source, imageQuality: 85, maxWidth: 1920);
+      if (picked == null || !mounted) return;
+      setState(() { _file = picked; _isVideo = video; });
+    } catch (_) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Could not open that media. Check permissions and try again.')));
+    }
+  }
+
+  Future<void> _publish() async {
+    final file = _file;
+    final user = Supabase.instance.client.auth.currentUser;
+    if (file == null || user == null || _uploading) return;
+    setState(() => _uploading = true);
+    final client = Supabase.instance.client;
+    final extension = file.name.contains('.') ? file.name.split('.').last.toLowerCase() : (_isVideo ? 'mp4' : 'jpg');
+    final path = '\${user.id}/\${DateTime.now().microsecondsSinceEpoch}.$extension';
+    try {
+      final bytes = await file.readAsBytes();
+      await client.storage.from('status-media').uploadBinary(
+        path, bytes,
+        fileOptions: FileOptions(contentType: file.mimeType ?? (_isVideo ? 'video/mp4' : 'image/jpeg'), upsert: false),
+      );
+      await client.from('status_updates').insert({
+        'user_id': user.id,
+        'status_type': _isVideo ? 'video' : 'image',
+        'media_path': path,
+        'caption': _caption.text.trim().isEmpty ? null : _caption.text.trim(),
+        'content': _caption.text.trim().isEmpty ? (_isVideo ? 'Video status' : 'Image status') : _caption.text.trim(),
+      });
+      if (mounted) Navigator.of(context).pop(true);
+    } on StorageException catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error.message)));
+    } on PostgrestException catch (error) {
+      try { await client.storage.from('status-media').remove([path]); } catch (_) {}
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error.message)));
+    } catch (_) {
+      try { await client.storage.from('status-media').remove([path]); } catch (_) {}
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Upload failed. Check your connection and try again.')));
+    } finally {
+      if (mounted) setState(() => _uploading = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('Create media status')),
+    body: ListView(padding: const EdgeInsets.all(18), children: [
+      const Text('Choose a photo or video', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: _navy)),
+      const SizedBox(height: 6),
+      const Text('Share a moment with a caption. Videos are limited to 30 seconds.', style: TextStyle(color: _muted)),
+      const SizedBox(height: 18),
+      if (_file == null) ...[
+        _MediaChoiceTile(icon: Icons.photo_library_outlined, title: 'Choose photo', subtitle: 'Select an image from your gallery', onTap: () => _choose(false, ImageSource.gallery)),
+        _MediaChoiceTile(icon: Icons.videocam_outlined, title: 'Choose video', subtitle: 'Select a video up to 30 seconds', onTap: () => _choose(true, ImageSource.gallery)),
+        _MediaChoiceTile(icon: Icons.camera_alt_outlined, title: 'Take photo', subtitle: 'Open your camera', onTap: () => _choose(false, ImageSource.camera)),
+        _MediaChoiceTile(icon: Icons.video_camera_back_outlined, title: 'Record video', subtitle: 'Record a short video', onTap: () => _choose(true, ImageSource.camera)),
+      ] else ...[
+        ClipRRect(borderRadius: BorderRadius.circular(18), child: Container(
+          height: 360, color: _navy.withValues(alpha: .06), alignment: Alignment.center,
+          child: _isVideo
+              ? const Column(mainAxisSize: MainAxisSize.min, children: [Icon(Icons.movie_outlined, size: 64, color: _navy), SizedBox(height: 8), Text('Video selected', style: TextStyle(color: _navy, fontWeight: FontWeight.w600))])
+              : FutureBuilder<Uint8List>(
+                  future: _file!.readAsBytes(),
+                  builder: (context, snapshot) => snapshot.hasData ? Image.memory(snapshot.data!, fit: BoxFit.contain) : const CircularProgressIndicator(),
+                ),
+        )),
+        const SizedBox(height: 14),
+        TextField(controller: _caption, maxLength: 250, maxLines: 3, decoration: const InputDecoration(labelText: 'Add a caption', border: OutlineInputBorder())),
+        const SizedBox(height: 12),
+        FilledButton.icon(
+          onPressed: _uploading ? null : _publish,
+          icon: _uploading ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.publish),
+          label: Text(_uploading ? 'UPLOADING' : 'PUBLISH STATUS'),
+        ),
+        TextButton(onPressed: _uploading ? null : () => setState(() => _file = null), child: const Text('Choose another file')),
+      ],
+    ]),
+  );
+}
+
+class _MediaChoiceTile extends StatelessWidget {
+  const _MediaChoiceTile({required this.icon, required this.title, required this.subtitle, required this.onTap});
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final VoidCallback onTap;
+  @override
+  Widget build(BuildContext context) => Card(child: ListTile(
+    leading: Icon(icon, color: _navy, size: 28),
+    title: Text(title, style: const TextStyle(fontWeight: FontWeight.w600)),
+    subtitle: Text(subtitle),
+    trailing: const Icon(Icons.chevron_right),
+    onTap: onTap,
+  ));
 }
 
 class _StatusSectionHeading extends StatelessWidget {

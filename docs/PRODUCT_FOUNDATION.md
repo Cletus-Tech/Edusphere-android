@@ -37,4 +37,11 @@ Presentation widgets must not directly contain database credentials or provider-
 
 ## Current implementation status
 
-The initial Flutter app shell and navigation are present. The chats screen is intentionally an empty state. There is no live authentication, backend, realtime messaging, media upload, notification delivery or calling implementation yet.
+- The approved splash and sign-in screens are locked and must not be changed without explicit owner approval.
+- Supabase Auth, profile storage and session-aware routing are present.
+- Direct one-to-one messaging has an initial Supabase-backed implementation, including user search, direct conversation creation, inbox listing, message send/load and realtime insert subscription.
+- The primary navigation now follows the five-section wireframe structure: Chats, Updates, Communities, Calls and Profile.
+- Updates, communities/groups, voice/video calling, media and voice-note handling, push notifications, and most profile/settings destinations remain incomplete. Some destinations currently show scaffold or planned-feature feedback only.
+- The screen-by-screen inventory and UX rules are maintained in `docs/SCREEN_INVENTORY_AND_UX_SPEC.md`.
+
+A navigation item or screen scaffold is not evidence that its feature is complete. Each feature must be implemented against its screen flow, backend requirements, permissions and failure states, then tested end to end.

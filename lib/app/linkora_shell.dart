@@ -510,6 +510,7 @@ class _ChatScreenState extends State<_ChatScreen> {
   bool _loading = true;
   bool _sending = false;
   String? _error;
+  DateTime? _otherReadAt;
   RealtimeChannel? _channel;
 
   @override
@@ -547,10 +548,22 @@ class _ChatScreenState extends State<_ChatScreen> {
         .isFilter('deleted_at', null)
         .order('created_at');
       if (!mounted) return;
+      DateTime? otherReadAt;
+      try {
+        final readValue = await _client.rpc(
+          'get_direct_conversation_read_at',
+          params: {'p_conversation_id': widget.conversationId},
+        );
+        if (readValue != null) otherReadAt = DateTime.tryParse(readValue.toString())?.toLocal();
+      } catch (_) {
+        // A read receipt is optional; message loading must remain available.
+      }
+      if (!mounted) return;
       setState(() {
         _messages = (result as List)
           .map((item) => Map<String, dynamic>.from(item))
           .toList();
+        _otherReadAt = otherReadAt;
         _loading = false;
         _error = null;
       });
@@ -661,6 +674,9 @@ class _ChatScreenState extends State<_ChatScreen> {
   @override
   Widget build(BuildContext context) {
     final myId = _client.auth.currentUser?.id;
+    final lastOwnMessageIndex = _messages.lastIndexWhere(
+      (message) => message['sender_id'] == myId,
+    );
     return Scaffold(
       appBar: AppBar(
         backgroundColor: Colors.white,
@@ -712,7 +728,24 @@ class _ChatScreenState extends State<_ChatScreen> {
                                   child: Text(message['body'].toString(), style: const TextStyle(color: _navy, height: 1.35)),
                                 ),
                                 const SizedBox(height: 3),
-                                Text(timeText, style: const TextStyle(fontSize: 10, color: _muted)),
+                                Text(
+                                  index == lastOwnMessageIndex &&
+                                          _otherReadAt != null &&
+                                          time != null &&
+                                          !time.isAfter(_otherReadAt!)
+                                      ? '$timeText · Seen'
+                                      : timeText,
+                                  style: TextStyle(
+                                    fontSize: 10,
+                                    color: index == lastOwnMessageIndex &&
+                                            _otherReadAt != null &&
+                                            time != null &&
+                                            !time.isAfter(_otherReadAt!)
+                                        ? const Color(0xFF3977C3)
+                                        : _muted,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
                               ],
                             ),
                             ),

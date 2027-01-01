@@ -640,34 +640,219 @@ class _PlaceholderPage extends StatelessWidget {
   }
 }
 
-class _UpdatesPage extends StatelessWidget {
+class _UpdatesPage extends StatefulWidget {
   const _UpdatesPage();
+  @override
+  State<_UpdatesPage> createState() => _UpdatesPageState();
+}
+
+class _UpdatesPageState extends State<_UpdatesPage> {
+  bool _loading = true;
+  String? _error;
+  List<Map<String, dynamic>> _myStatuses = [];
+  SupabaseClient get _client => Supabase.instance.client;
 
   @override
-  Widget build(BuildContext context) => SafeArea(
-    child: ListView(
-      padding: const EdgeInsets.fromLTRB(20, 20, 20, 28),
-      children: [
-        const Text('Updates', style: TextStyle(color: _navy, fontSize: 26, fontWeight: FontWeight.w800)),
-        const SizedBox(height: 18),
-        Card(
-          child: ListTile(
-            leading: const CircleAvatar(child: Icon(Icons.add)),
-            title: const Text('My status'),
-            subtitle: const Text('Tap to add a status update'),
-            trailing: Wrap(spacing: 2, children: [
-              IconButton(tooltip: 'Create text status', onPressed: () => _showNotReady(context, 'Text status'), icon: const Icon(Icons.edit_outlined)),
-              IconButton(tooltip: 'Create photo or video status', onPressed: () => _showNotReady(context, 'Photo and video status'), icon: const Icon(Icons.camera_alt_outlined)),
+  void initState() { super.initState(); _loadStatuses(); }
+
+  Future<void> _loadStatuses() async {
+    final user = _client.auth.currentUser;
+    if (user == null) {
+      if (mounted) setState(() { _loading = false; _error = 'Sign in to view your updates.'; });
+      return;
+    }
+    try {
+      final rows = await _client.from('status_updates')
+          .select('id, content, created_at, expires_at')
+          .eq('user_id', user.id)
+          .gt('expires_at', DateTime.now().toUtc().toIso8601String())
+          .order('created_at', ascending: false);
+      if (!mounted) return;
+      setState(() { _myStatuses = List<Map<String, dynamic>>.from(rows); _loading = false; _error = null; });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() { _loading = false; _error = 'Could not load your statuses. Check your connection and try again.'; });
+    }
+  }
+
+  Future<void> _createTextStatus() async {
+    final published = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(builder: (_) => const _CreateTextStatusPage()),
+    );
+    if (published == true) _loadStatuses();
+  }
+
+  String _timeLabel(String value) {
+    final created = DateTime.tryParse(value)?.toLocal();
+    if (created == null) return 'Recently';
+    final difference = DateTime.now().difference(created);
+    if (difference.inMinutes < 1) return 'Just now';
+    if (difference.inMinutes < 60) return difference.inMinutes.toString() + 'm ago';
+    if (difference.inHours < 24) return difference.inHours.toString() + 'h ago';
+    return 'Today';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final latest = _myStatuses.isEmpty ? null : _myStatuses.first;
+    return SafeArea(child: RefreshIndicator(
+      onRefresh: _loadStatuses,
+      child: ListView(padding: const EdgeInsets.fromLTRB(18, 18, 18, 28), children: [
+        Row(children: [
+          const Expanded(child: Text('Updates', style: TextStyle(color: _navy, fontSize: 26, fontWeight: FontWeight.w800))),
+          IconButton(tooltip: 'Search updates', onPressed: () => _showNotReady(context, 'Search updates'), icon: const Icon(Icons.search)),
+          IconButton(tooltip: 'More options', onPressed: () => _showNotReady(context, 'Updates options'), icon: const Icon(Icons.more_vert)),
+        ]),
+        const SizedBox(height: 14),
+        Card(clipBehavior: Clip.antiAlias, child: InkWell(
+          onTap: _createTextStatus,
+          child: Padding(padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14), child: Row(children: [
+            Stack(children: [
+              CircleAvatar(radius: 25, backgroundColor: _navy.withValues(alpha: .10), child: const Icon(Icons.person_outline, color: _navy)),
+              Positioned(right: 0, bottom: 0, child: Container(
+                decoration: const BoxDecoration(color: _navy, shape: BoxShape.circle),
+                padding: const EdgeInsets.all(3), child: const Icon(Icons.add, size: 13, color: Colors.white),
+              )),
             ]),
-          ),
-        ),
+            const SizedBox(width: 12),
+            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const Text('My Status', style: TextStyle(fontWeight: FontWeight.w700)),
+              Text(latest == null ? 'Tap to add a status update' : 'Tap to view your latest update', style: const TextStyle(color: _muted, fontSize: 12)),
+            ])),
+            IconButton(tooltip: 'Create text status', onPressed: _createTextStatus, icon: const Icon(Icons.edit_outlined, color: _navy)),
+            IconButton(tooltip: 'Create photo or video status', onPressed: () => _showNotReady(context, 'Photo and video status'), icon: const Icon(Icons.camera_alt_outlined, color: _navy)),
+          ])),
+        )),
+        if (latest != null) ...[
+          const SizedBox(height: 8),
+          ..._myStatuses.map((status) => Card(child: ListTile(
+            leading: CircleAvatar(backgroundColor: _navy.withValues(alpha: .10), child: const Icon(Icons.text_fields, color: _navy)),
+            title: Text(status['content']?.toString() ?? '', maxLines: 2, overflow: TextOverflow.ellipsis),
+            subtitle: Text(_timeLabel(status['created_at']?.toString() ?? '')),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => showDialog<void>(context: context, builder: (dialogContext) => AlertDialog(
+              title: const Text('My status'), content: Text(status['content']?.toString() ?? ''),
+              actions: [TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Close'))],
+            )),
+          ))),
+        ],
         const SizedBox(height: 22),
-        const Text('RECENT UPDATES', style: TextStyle(color: _muted, fontSize: 11, fontWeight: FontWeight.w800, letterSpacing: 1.2)),
-        const SizedBox(height: 10),
-        const _EmptySectionState(icon: Icons.circle_outlined, title: 'No updates yet', message: 'Status updates from your contacts will appear here.'),
+        const _StatusSectionHeading('RECENT UPDATES'),
+        const SizedBox(height: 8),
+        if (_loading)
+          const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator()))
+        else if (_error != null)
+          _StatusMessage(icon: Icons.cloud_off_outlined, title: 'Unable to load updates', message: _error!, action: TextButton(onPressed: _loadStatuses, child: const Text('Retry')))
+        else
+          const _StatusMessage(icon: Icons.circle_outlined, title: 'No recent updates', message: 'Updates shared by your contacts will appear here once contact sharing is available.'),
+        const SizedBox(height: 18),
+        const _StatusSectionHeading('VIEWED UPDATES'),
+        const SizedBox(height: 8),
+        const _StatusMessage(icon: Icons.visibility_outlined, title: 'Nothing viewed yet', message: 'Statuses you have viewed will be listed here.'),
+        const SizedBox(height: 18),
+        ExpansionTile(tilePadding: EdgeInsets.zero,
+          title: const Text('MUTED UPDATES', style: TextStyle(fontSize: 11, color: _muted, fontWeight: FontWeight.w800, letterSpacing: 1.1)),
+          children: const [Padding(padding: EdgeInsets.only(bottom: 12), child: Text('You have no muted updates.', style: TextStyle(color: _muted)))],
+        ),
+      ]),
+    ));
+  }
+}
+
+class _CreateTextStatusPage extends StatefulWidget {
+  const _CreateTextStatusPage();
+  @override
+  State<_CreateTextStatusPage> createState() => _CreateTextStatusPageState();
+}
+
+class _CreateTextStatusPageState extends State<_CreateTextStatusPage> {
+  final _controller = TextEditingController();
+  int _style = 0;
+  bool _publishing = false;
+  static const _backgrounds = [Color(0xFFF3F5F8), Color(0xFFE8EDF5), Color(0xFFDDE5F1), Color(0xFFF1E8E8), Color(0xFFE9EFEA)];
+  static const _foregrounds = [Color(0xFF17233D), Color(0xFF243B60), Color(0xFF334B70), Color(0xFF5B343D), Color(0xFF315444)];
+
+  @override
+  void dispose() { _controller.dispose(); super.dispose(); }
+
+  Future<void> _publish() async {
+    final content = _controller.text.trim();
+    if (content.isEmpty || _publishing) return;
+    setState(() => _publishing = true);
+    try {
+      final user = Supabase.instance.client.auth.currentUser;
+      if (user == null) throw const AuthException('Please sign in again to publish a status.');
+      await Supabase.instance.client.from('status_updates').insert({'user_id': user.id, 'content': content});
+      if (mounted) Navigator.of(context).pop(true);
+    } on PostgrestException catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error.message)));
+    } on AuthException catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error.message)));
+    } catch (_) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Could not publish status. Please try again.')));
+    } finally {
+      if (mounted) setState(() => _publishing = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(
+      leading: IconButton(icon: const Icon(Icons.close), onPressed: () => Navigator.pop(context, false)),
+      title: const Text('Text status'),
+      actions: [
+        PopupMenuButton<int>(tooltip: 'Background style', icon: const Icon(Icons.palette_outlined),
+          onSelected: (value) => setState(() => _style = value),
+          itemBuilder: (_) => List.generate(_backgrounds.length, (index) => PopupMenuItem(value: index, child: Text('Style ' + (index + 1).toString())))),
+        TextButton(onPressed: _controller.text.trim().isEmpty || _publishing ? null : _publish, child: const Text('Publish')),
       ],
     ),
+    body: Column(children: [
+      Expanded(child: Container(width: double.infinity, margin: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+        decoration: BoxDecoration(color: _backgrounds[_style], borderRadius: BorderRadius.circular(18)),
+        padding: const EdgeInsets.all(22),
+        child: Center(child: TextField(controller: _controller, autofocus: true, maxLength: 250, textAlign: TextAlign.center, maxLines: null,
+          style: TextStyle(color: _foregrounds[_style], fontSize: 25, fontWeight: FontWeight.w600),
+          decoration: const InputDecoration(border: InputBorder.none, counterText: '', hintText: 'Type a status update...\\n(e.g. What’s on your mind?)', hintStyle: TextStyle(color: _muted, fontSize: 21, fontWeight: FontWeight.w400)),
+          onChanged: (_) => setState(() {}),
+        )),
+      )),
+      Padding(padding: const EdgeInsets.fromLTRB(18, 0, 18, 18), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Row(children: [
+          const Icon(Icons.lock_outline, size: 16, color: _muted), const SizedBox(width: 6),
+          const Expanded(child: Text('Audience: Only me (private)', style: TextStyle(color: _muted, fontSize: 12))),
+          Text(_controller.text.length.toString() + '/250', style: const TextStyle(color: _muted, fontSize: 12)),
+        ]),
+        const SizedBox(height: 12),
+        FilledButton(onPressed: _controller.text.trim().isEmpty || _publishing ? null : _publish,
+          child: _publishing ? const SizedBox(height: 18, width: 18, child: CircularProgressIndicator(strokeWidth: 2)) : const Text('PUBLISH STATUS')),
+      ])),
+    ]),
   );
+}
+
+class _StatusSectionHeading extends StatelessWidget {
+  const _StatusSectionHeading(this.label);
+  final String label;
+  @override
+  Widget build(BuildContext context) => Text(label, style: const TextStyle(color: _muted, fontSize: 11, fontWeight: FontWeight.w800, letterSpacing: 1.1));
+}
+
+class _StatusMessage extends StatelessWidget {
+  const _StatusMessage({required this.icon, required this.title, required this.message, this.action});
+  final IconData icon;
+  final String title;
+  final String message;
+  final Widget? action;
+  @override
+  Widget build(BuildContext context) => Padding(padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 8), child: Row(children: [
+    Icon(icon, color: _muted, size: 28), const SizedBox(width: 12),
+    Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Text(title, style: const TextStyle(fontWeight: FontWeight.w600)), const SizedBox(height: 3),
+      Text(message, style: const TextStyle(color: _muted, fontSize: 12)),
+    ])),
+    if (action != null) action!,
+  ]));
 }
 
 class _CommunitiesPage extends StatelessWidget {

@@ -605,6 +605,8 @@ class _ChatScreenState extends State<_ChatScreen> {
   }
 }
 
+// Kept as a reusable screen scaffold for the remaining wireframe destinations.
+// ignore: unused_element
 class _PlaceholderPage extends StatelessWidget {
   const _PlaceholderPage({
     required this.title,
@@ -819,6 +821,8 @@ void _showNotReady(BuildContext context, String feature) {
   );
 }
 
+// Kept as a reusable settings screen scaffold while the settings flow is built.
+// ignore: unused_element
 class _SettingsPage extends StatelessWidget {
   const _SettingsPage();
 

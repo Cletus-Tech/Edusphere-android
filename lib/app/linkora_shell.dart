@@ -19,8 +19,9 @@ class _LinkoraShellState extends State<LinkoraShell> {
   static const _destinations = [
     _Destination(label: 'Chats', icon: Icons.chat_bubble_outline),
     _Destination(label: 'Updates', icon: Icons.circle_outlined),
+    _Destination(label: 'Communities', icon: Icons.groups_outlined),
     _Destination(label: 'Calls', icon: Icons.call_outlined),
-    _Destination(label: 'Settings', icon: Icons.settings_outlined),
+    _Destination(label: 'Profile', icon: Icons.person_outline),
   ];
 
   @override
@@ -28,17 +29,10 @@ class _LinkoraShellState extends State<LinkoraShell> {
     final isWide = MediaQuery.sizeOf(context).width >= 720;
     final page = switch (_selectedIndex) {
       0 => const _ChatsPage(),
-      1 => const _PlaceholderPage(
-          title: 'Updates',
-          subtitle: 'Status updates from people you connect with will appear here.',
-          icon: Icons.circle_outlined,
-        ),
-      2 => const _PlaceholderPage(
-          title: 'Calls',
-          subtitle: 'Your voice and video call history will appear here.',
-          icon: Icons.call_outlined,
-        ),
-      _ => const _SettingsPage(),
+      1 => const _UpdatesPage(),
+      2 => const _CommunitiesPage(),
+      3 => const _CallsPage(),
+      _ => const _ProfilePage(),
     };
 
     return Scaffold(
@@ -642,6 +636,187 @@ class _PlaceholderPage extends StatelessWidget {
       ),
     );
   }
+}
+
+class _UpdatesPage extends StatelessWidget {
+  const _UpdatesPage();
+
+  @override
+  Widget build(BuildContext context) => SafeArea(
+    child: ListView(
+      padding: const EdgeInsets.fromLTRB(20, 20, 20, 28),
+      children: [
+        const Text('Updates', style: TextStyle(color: _navy, fontSize: 26, fontWeight: FontWeight.w800)),
+        const SizedBox(height: 18),
+        Card(
+          child: ListTile(
+            leading: const CircleAvatar(child: Icon(Icons.add)),
+            title: const Text('My status'),
+            subtitle: const Text('Tap to add a status update'),
+            trailing: Wrap(spacing: 2, children: [
+              IconButton(tooltip: 'Create text status', onPressed: () => _showNotReady(context, 'Text status'), icon: const Icon(Icons.edit_outlined)),
+              IconButton(tooltip: 'Create photo or video status', onPressed: () => _showNotReady(context, 'Photo and video status'), icon: const Icon(Icons.camera_alt_outlined)),
+            ]),
+          ),
+        ),
+        const SizedBox(height: 22),
+        const Text('RECENT UPDATES', style: TextStyle(color: _muted, fontSize: 11, fontWeight: FontWeight.w800, letterSpacing: 1.2)),
+        const SizedBox(height: 10),
+        const _EmptySectionState(icon: Icons.circle_outlined, title: 'No updates yet', message: 'Status updates from your contacts will appear here.'),
+      ],
+    ),
+  );
+}
+
+class _CommunitiesPage extends StatelessWidget {
+  const _CommunitiesPage();
+
+  @override
+  Widget build(BuildContext context) => SafeArea(
+    child: ListView(
+      padding: const EdgeInsets.all(20),
+      children: [
+        const Text('Communities', style: TextStyle(color: _navy, fontSize: 26, fontWeight: FontWeight.w800)),
+        const SizedBox(height: 18),
+        FilledButton.icon(
+          onPressed: () => _showNotReady(context, 'Create community'),
+          icon: const Icon(Icons.add),
+          label: const Text('Create community'),
+        ),
+        const SizedBox(height: 22),
+        const _EmptySectionState(icon: Icons.groups_outlined, title: 'Your communities will appear here', message: 'Create a community to bring related groups and people together.'),
+      ],
+    ),
+  );
+}
+
+class _CallsPage extends StatelessWidget {
+  const _CallsPage();
+
+  @override
+  Widget build(BuildContext context) => SafeArea(
+    child: ListView(
+      padding: const EdgeInsets.all(20),
+      children: [
+        const Text('Calls', style: TextStyle(color: _navy, fontSize: 26, fontWeight: FontWeight.w800)),
+        const SizedBox(height: 18),
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          leading: const CircleAvatar(child: Icon(Icons.call_outlined)),
+          title: const Text('Start a voice call'),
+          subtitle: const Text('Call a Linkora contact'),
+          onTap: () => _showNotReady(context, 'Voice calling'),
+        ),
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          leading: const CircleAvatar(child: Icon(Icons.videocam_outlined)),
+          title: const Text('Start a video call'),
+          subtitle: const Text('See and speak with a contact'),
+          onTap: () => _showNotReady(context, 'Video calling'),
+        ),
+        const Divider(),
+        const _EmptySectionState(icon: Icons.call_outlined, title: 'No calls yet', message: 'Your incoming, outgoing and missed calls will appear here.'),
+      ],
+    ),
+  );
+}
+
+class _ProfilePage extends StatelessWidget {
+  const _ProfilePage();
+
+  @override
+  Widget build(BuildContext context) {
+    final user = Supabase.instance.client.auth.currentUser;
+    final email = user?.email ?? 'Signed-in account';
+    return SafeArea(
+      child: ListView(
+        padding: const EdgeInsets.all(20),
+        children: [
+          const Text('Profile', style: TextStyle(color: _navy, fontSize: 26, fontWeight: FontWeight.w800)),
+          const SizedBox(height: 18),
+          Card(child: ListTile(
+            leading: const CircleAvatar(radius: 26, child: Icon(Icons.person_outline)),
+            title: Text(user?.userMetadata?['full_name']?.toString() ?? email),
+            subtitle: Text(email),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => _showNotReady(context, 'Edit profile'),
+          )),
+          const SizedBox(height: 14),
+          _ProfileSettingTile(icon: Icons.manage_accounts_outlined, title: 'Account settings', onTap: () => _showNotReady(context, 'Account settings')),
+          _ProfileSettingTile(icon: Icons.lock_outline, title: 'Privacy and security', onTap: () => _showNotReady(context, 'Privacy and security')),
+          _ProfileSettingTile(icon: Icons.notifications_none, title: 'Notifications', onTap: () => _showNotReady(context, 'Notification settings')),
+          _ProfileSettingTile(icon: Icons.chat_bubble_outline, title: 'Chat settings', onTap: () => _showNotReady(context, 'Chat settings')),
+          _ProfileSettingTile(icon: Icons.palette_outlined, title: 'Appearance', onTap: () => _showNotReady(context, 'Appearance settings')),
+          _ProfileSettingTile(icon: Icons.storage_outlined, title: 'Storage and data', onTap: () => _showNotReady(context, 'Storage and data')),
+          _ProfileSettingTile(icon: Icons.devices_outlined, title: 'Linked devices', onTap: () => _showNotReady(context, 'Linked devices')),
+          _ProfileSettingTile(icon: Icons.help_outline, title: 'Help and support', onTap: () => _showNotReady(context, 'Help and support')),
+          _ProfileSettingTile(icon: Icons.info_outline, title: 'About Linkora', onTap: () => _showNotReady(context, 'About Linkora')),
+          const Divider(height: 28),
+          ListTile(
+            leading: const Icon(Icons.logout_rounded, color: Colors.red),
+            title: const Text('Sign out'),
+            onTap: () async {
+              final confirm = await showDialog<bool>(context: context, builder: (dialogContext) => AlertDialog(
+                title: const Text('Sign out?'),
+                content: const Text('You can sign in again to access your Linkora account.'),
+                actions: [
+                  TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancel')),
+                  FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('Sign out')),
+                ],
+              ));
+              if (confirm != true) return;
+              try {
+                await Supabase.instance.client.auth.signOut();
+              } on AuthException catch (error) {
+                if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error.message)));
+              }
+            },
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ProfileSettingTile extends StatelessWidget {
+  const _ProfileSettingTile({required this.icon, required this.title, required this.onTap});
+  final IconData icon;
+  final String title;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => ListTile(
+    contentPadding: EdgeInsets.zero,
+    leading: Icon(icon, color: _muted),
+    title: Text(title),
+    trailing: const Icon(Icons.chevron_right, size: 19),
+    onTap: onTap,
+  );
+}
+
+class _EmptySectionState extends StatelessWidget {
+  const _EmptySectionState({required this.icon, required this.title, required this.message});
+  final IconData icon;
+  final String title;
+  final String message;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 44, horizontal: 18),
+    child: Column(mainAxisSize: MainAxisSize.min, children: [
+      Icon(icon, size: 48, color: const Color(0xFF9AA2B2)),
+      const SizedBox(height: 14),
+      Text(title, textAlign: TextAlign.center, style: const TextStyle(color: _navy, fontWeight: FontWeight.w700, fontSize: 16)),
+      const SizedBox(height: 8),
+      Text(message, textAlign: TextAlign.center, style: const TextStyle(color: _muted, height: 1.5)),
+    ]),
+  );
+}
+
+void _showNotReady(BuildContext context, String feature) {
+  ScaffoldMessenger.of(context).showSnackBar(
+    SnackBar(content: Text('$feature is planned but is not connected yet.')),
+  );
 }
 
 class _SettingsPage extends StatelessWidget {

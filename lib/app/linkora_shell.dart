@@ -267,6 +267,7 @@ class _ChatsPageState extends State<_ChatsPage> {
                               final item = filtered[index];
                               final name = (item['full_name'] ?? item['username']).toString();
                               final last = (item['last_message'] ?? 'Start a conversation').toString();
+                              final unread = (item['unread_count'] as num?)?.toInt() ?? 0;
                               return ListTile(
                                 contentPadding: const EdgeInsets.symmetric(horizontal: 22, vertical: 5),
                                 leading: CircleAvatar(
@@ -275,8 +276,34 @@ class _ChatsPageState extends State<_ChatsPage> {
                                   child: Text(name.isEmpty ? '?' : name[0].toUpperCase(),
                                     style: const TextStyle(color: _navy, fontWeight: FontWeight.w700)),
                                 ),
-                                title: Text(name, style: const TextStyle(fontWeight: FontWeight.w700, color: _navy)),
-                                subtitle: Text(last, maxLines: 1, overflow: TextOverflow.ellipsis),
+                                title: Text(name, style: TextStyle(
+                                  fontWeight: unread > 0 ? FontWeight.w800 : FontWeight.w700,
+                                  color: _navy,
+                                )),
+                                subtitle: Text(last, maxLines: 1, overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    color: unread > 0 ? _navy : _muted,
+                                    fontWeight: unread > 0 ? FontWeight.w700 : FontWeight.w400,
+                                  )),
+                                trailing: unread > 0
+                                  ? Container(
+                                      constraints: const BoxConstraints(minWidth: 22, minHeight: 22),
+                                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                                      decoration: const BoxDecoration(
+                                        color: Color(0xFF17233D),
+                                        shape: BoxShape.circle,
+                                      ),
+                                      alignment: Alignment.center,
+                                      child: Text(
+                                        unread > 99 ? '99+' : unread.toString(),
+                                        style: const TextStyle(
+                                          color: Colors.white,
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.w800,
+                                        ),
+                                      ),
+                                    )
+                                  : null,
                                 onTap: () async {
                                   await Navigator.of(context).push(MaterialPageRoute(
                                     builder: (_) => _ChatScreen(

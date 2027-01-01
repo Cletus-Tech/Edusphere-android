@@ -1130,13 +1130,32 @@ class _ChatScreenState extends State<_ChatScreen> {
                                   if (message['attachment_type'] == 'image' && _attachmentUrls[message['id'].toString()] != null)
                                     Padding(
                                       padding: const EdgeInsets.only(bottom: 5),
-                                      child: ClipRRect(
+                                      child: InkWell(
                                         borderRadius: BorderRadius.circular(10),
-                                        child: Image.network(
-                                          _attachmentUrls[message['id'].toString()]!,
-                                          width: 220,
-                                          fit: BoxFit.cover,
-                                          errorBuilder: (_, __, ___) => const Text('Image unavailable', style: TextStyle(color: _muted)),
+                                        onTap: () => Navigator.of(context).push(
+                                          MaterialPageRoute(
+                                            builder: (_) => _ImageAttachmentScreen(
+                                              url: _attachmentUrls[message['id'].toString()]!,
+                                              fileName: message['attachment_name']?.toString() ?? 'Image',
+                                            ),
+                                          ),
+                                        ),
+                                        child: ClipRRect(
+                                          borderRadius: BorderRadius.circular(10),
+                                          child: Image.network(
+                                            _attachmentUrls[message['id'].toString()]!,
+                                            width: 220,
+                                            fit: BoxFit.cover,
+                                            loadingBuilder: (context, child, progress) =>
+                                              progress == null ? child : const SizedBox(
+                                                width: 220, height: 150,
+                                                child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
+                                              ),
+                                            errorBuilder: (_, __, ___) => const SizedBox(
+                                              width: 220, height: 90,
+                                              child: Center(child: Text('Image unavailable', style: TextStyle(color: _muted))),
+                                            ),
+                                          ),
                                         ),
                                       ),
                                     )
@@ -2456,6 +2475,38 @@ class _CreateGroupDialogState extends State<_CreateGroupDialog> {
 }
 
 
+
+class _ImageAttachmentScreen extends StatelessWidget {
+  const _ImageAttachmentScreen({required this.url, required this.fileName});
+  final String url;
+  final String fileName;
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    backgroundColor: Colors.black,
+    appBar: AppBar(
+      backgroundColor: Colors.black,
+      foregroundColor: Colors.white,
+      title: Text(fileName, maxLines: 1, overflow: TextOverflow.ellipsis),
+    ),
+    body: Center(
+      child: InteractiveViewer(
+        minScale: 0.8,
+        maxScale: 5,
+        child: Image.network(
+          url,
+          fit: BoxFit.contain,
+          loadingBuilder: (context, child, progress) =>
+            progress == null ? child : const CircularProgressIndicator(color: Colors.white),
+          errorBuilder: (_, __, ___) => const Text(
+            'This image could not be opened.',
+            style: TextStyle(color: Colors.white),
+          ),
+        ),
+      ),
+    ),
+  );
+}
 
 class _VideoAttachmentScreen extends StatefulWidget {
   const _VideoAttachmentScreen({required this.url, required this.fileName});

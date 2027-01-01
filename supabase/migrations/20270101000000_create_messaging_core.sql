@@ -42,8 +42,8 @@ using (exists (select 1 from public.conversation_members cm where cm.conversatio
 create policy "Users can create conversations" on public.conversations for insert to authenticated
 with check (created_by = (select auth.uid()));
 
-create policy "Members can view participants" on public.conversation_members for select to authenticated
-using (exists (select 1 from public.conversation_members own where own.conversation_id = conversation_members.conversation_id and own.user_id = (select auth.uid())));
+create policy "Users can view their own memberships" on public.conversation_members for select to authenticated
+using (user_id = (select auth.uid()));
 create policy "Users can join a conversation they created" on public.conversation_members for insert to authenticated
 with check (user_id = (select auth.uid()) and exists (select 1 from public.conversations c where c.id = conversation_members.conversation_id and c.created_by = (select auth.uid())));
 create policy "Members can update own membership" on public.conversation_members for update to authenticated

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -6,6 +7,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:video_player/video_player.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 const _navy = Color(0xFF17233D);
 const _muted = Color(0xFF7B8292);
@@ -1140,14 +1142,27 @@ class _ChatScreenState extends State<_ChatScreen> {
                                   else
                                     InkWell(
                                       borderRadius: BorderRadius.circular(10),
-                                      onTap: message['attachment_type'] == 'video' && _attachmentUrls[message['id'].toString()] != null
-                                          ? () => Navigator.of(context).push(MaterialPageRoute(
-                                                builder: (_) => _VideoAttachmentScreen(
-                                                  url: _attachmentUrls[message['id'].toString()]!,
-                                                  fileName: message['attachment_name']?.toString() ?? 'Video',
-                                                ),
-                                              ))
-                                          : null,
+                                      onTap: _attachmentUrls[message['id'].toString()] == null
+                                          ? null
+                                          : message['attachment_type'] == 'video'
+                                              ? () => Navigator.of(context).push(MaterialPageRoute(
+                                                    builder: (_) => _VideoAttachmentScreen(
+                                                      url: _attachmentUrls[message['id'].toString()]!,
+                                                      fileName: message['attachment_name']?.toString() ?? 'Video',
+                                                    ),
+                                                  ))
+                                              : message['attachment_type'] == 'document'
+                                                  ? () async {
+                                                      final uri = Uri.tryParse(_attachmentUrls[message['id'].toString()]!);
+                                                      if (uri == null || !await launchUrl(uri, mode: LaunchMode.externalApplication)) {
+                                                        if (mounted) {
+                                                          ScaffoldMessenger.of(context).showSnackBar(
+                                                            const SnackBar(content: Text('Could not open this document.')),
+                                                          );
+                                                        }
+                                                      }
+                                                    }
+                                                  : null,
                                       child: Container(
                                         width: 220,
                                         padding: const EdgeInsets.all(12),

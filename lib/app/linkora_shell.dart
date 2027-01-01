@@ -1712,7 +1712,6 @@ class _CommunitiesPageState extends State<_CommunitiesPage> {
       );
       await _loadGroups();
       if (!mounted) return;
-      final group = _groups.where((item) => item['conversation_id'].toString() == id.toString()).firstOrNull;
       await Navigator.of(context).push(MaterialPageRoute(
         builder: (_) => _ChatScreen(
           conversationId: id.toString(),
@@ -1893,6 +1892,7 @@ class _CreateGroupDialogState extends State<_CreateGroupDialog> {
       child: Column(mainAxisSize: MainAxisSize.min, children: [
         TextField(
           controller: _title,
+          onChanged: (_) => setState(() {}),
           maxLength: 60,
           decoration: const InputDecoration(
             labelText: 'Group name',

@@ -435,7 +435,7 @@ class _ChatScreenState extends State<_ChatScreen> {
     _loadMessages();
     _channel = _client.channel('linkora-chat-${widget.conversationId}')
       .onPostgresChanges(
-        event: PostgresChangeEvent.insert,
+        event: PostgresChangeEvent.all,
         schema: 'public',
         table: 'messages',
         filter: PostgresChangeFilter(
@@ -459,7 +459,7 @@ class _ChatScreenState extends State<_ChatScreen> {
   Future<void> _loadMessages() async {
     try {
       final result = await _client.from('messages')
-        .select('id, sender_id, body, created_at')
+        .select('id, sender_id, body, created_at, edited_at')
         .eq('conversation_id', widget.conversationId)
         .isFilter('deleted_at', null)
         .order('created_at');
@@ -482,6 +482,62 @@ class _ChatScreenState extends State<_ChatScreen> {
     }
   }
 
+  Future<void> _editMessage(Map<String, dynamic> message) async {
+    final controller = TextEditingController(text: message['body'].toString());
+    final replacement = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Edit message'),
+        content: TextField(controller: controller, autofocus: true, minLines: 1, maxLines: 5, maxLength: 10000),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(dialogContext, controller.text.trim()), child: const Text('Save')),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (!mounted || replacement == null || replacement.isEmpty || replacement == message['body'].toString()) return;
+    try {
+      await _client.from('messages').update({'body': replacement, 'edited_at': DateTime.now().toUtc().toIso8601String()}).eq('id', message['id'].toString()).eq('sender_id', _client.auth.currentUser!.id);
+      await _loadMessages();
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Message could not be edited: $error')));
+    }
+  }
+
+  Future<void> _deleteMessage(Map<String, dynamic> message) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Delete message?'),
+        content: const Text('This message will be removed from the conversation.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('Delete')),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    try {
+      await _client.from('messages').update({'deleted_at': DateTime.now().toUtc().toIso8601String()}).eq('id', message['id'].toString()).eq('sender_id', _client.auth.currentUser!.id);
+      await _loadMessages();
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Message could not be deleted: $error')));
+    }
+  }
+
+  Future<void> _manageMessage(Map<String, dynamic> message) async {
+    final action = await showModalBottomSheet<String>(
+      context: context,
+      builder: (sheetContext) => SafeArea(child: Wrap(children: [
+        ListTile(leading: const Icon(Icons.edit_outlined), title: const Text('Edit message'), onTap: () => Navigator.pop(sheetContext, 'edit')),
+        ListTile(leading: const Icon(Icons.delete_outline, color: Colors.red), title: const Text('Delete message', style: TextStyle(color: Colors.red)), onTap: () => Navigator.pop(sheetContext, 'delete')),
+      ])),
+    );
+    if (!mounted || action == null) return;
+    if (action == 'edit') await _editMessage(message);
+    if (action == 'delete') await _deleteMessage(message);
+  }
   Future<void> _sendMessage() async {
     final body = _messageController.text.trim();
     final userId = _client.auth.currentUser?.id;
@@ -542,7 +598,9 @@ class _ChatScreenState extends State<_ChatScreen> {
                           '${time.hour.toString().padLeft(2, '0')}:${time.minute.toString().padLeft(2, '0')}';
                         return Align(
                           alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
-                          child: Container(
+                          child: GestureDetector(
+                            onLongPress: mine ? () => _manageMessage(message) : null,
+                            child: Container(
                             constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * .76),
                             margin: const EdgeInsets.symmetric(vertical: 4),
                             padding: const EdgeInsets.fromLTRB(13, 9, 11, 7),
@@ -560,6 +618,7 @@ class _ChatScreenState extends State<_ChatScreen> {
                                 const SizedBox(height: 3),
                                 Text(timeText, style: const TextStyle(fontSize: 10, color: _muted)),
                               ],
+                            ),
                             ),
                           ),
                         );

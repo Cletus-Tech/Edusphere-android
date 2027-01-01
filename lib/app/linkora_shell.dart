@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:video_player/video_player.dart';
@@ -643,15 +644,20 @@ class _ChatScreenState extends State<_ChatScreen> {
     }
   }
 
-  Future<void> _manageMessage(Map<String, dynamic> message) async {
+  Future<void> _manageMessage(Map<String, dynamic> message, {required bool mine}) async {
     final action = await showModalBottomSheet<String>(
       context: context,
       builder: (sheetContext) => SafeArea(child: Wrap(children: [
-        ListTile(leading: const Icon(Icons.edit_outlined), title: const Text('Edit message'), onTap: () => Navigator.pop(sheetContext, 'edit')),
-        ListTile(leading: const Icon(Icons.delete_outline, color: Colors.red), title: const Text('Delete message', style: TextStyle(color: Colors.red)), onTap: () => Navigator.pop(sheetContext, 'delete')),
+        ListTile(leading: const Icon(Icons.copy_outlined), title: const Text('Copy message'), onTap: () => Navigator.pop(sheetContext, 'copy')),
+        if (mine) ListTile(leading: const Icon(Icons.edit_outlined), title: const Text('Edit message'), onTap: () => Navigator.pop(sheetContext, 'edit')),
+        if (mine) ListTile(leading: const Icon(Icons.delete_outline, color: Colors.red), title: const Text('Delete message', style: TextStyle(color: Colors.red)), onTap: () => Navigator.pop(sheetContext, 'delete')),
       ])),
     );
     if (!mounted || action == null) return;
+    if (action == 'copy') {
+      await Clipboard.setData(ClipboardData(text: message['body'].toString()));
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Message copied.')));
+    }
     if (action == 'edit') await _editMessage(message);
     if (action == 'delete') await _deleteMessage(message);
   }
@@ -731,7 +737,7 @@ class _ChatScreenState extends State<_ChatScreen> {
                         return Align(
                           alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
                           child: GestureDetector(
-                            onLongPress: mine ? () => _manageMessage(message) : null,
+                            onLongPress: () => _manageMessage(message, mine: mine),
                             child: Container(
                             constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * .76),
                             margin: const EdgeInsets.symmetric(vertical: 4),

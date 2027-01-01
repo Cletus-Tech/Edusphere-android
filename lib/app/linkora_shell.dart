@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:file_picker/file_picker.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:video_player/video_player.dart';
@@ -857,40 +858,93 @@ class _ChatScreenState extends State<_ChatScreen> {
           title: const Text('Choose video'),
           onTap: () => Navigator.pop(sheetContext, 'video'),
         ),
+        ListTile(
+          leading: const Icon(Icons.insert_drive_file_outlined),
+          title: const Text('Choose document'),
+          onTap: () => Navigator.pop(sheetContext, 'document'),
+        ),
       ])),
     );
     if (choice == null || !mounted) return;
+    if (choice == 'document') {
+      final result = await FilePicker.platform.pickFiles(
+        type: FileType.any,
+        allowMultiple: false,
+        withData: true,
+      );
+      if (result == null || result.files.isEmpty || !mounted) return;
+      final selected = result.files.single;
+      final bytes = selected.bytes;
+      if (bytes == null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Could not read that document. Please choose it again.')),
+        );
+        return;
+      }
+      await _uploadChatAttachment(
+        bytes: bytes,
+        name: selected.name,
+        type: 'document',
+        mimeType: _documentMimeType(selected.extension),
+      );
+      return;
+    }
     final picker = ImagePicker();
     final file = choice == 'image'
         ? await picker.pickImage(source: ImageSource.gallery, imageQuality: 88)
         : await picker.pickVideo(source: ImageSource.gallery);
     if (file == null || !mounted) return;
-    await _uploadChatAttachment(file, choice);
+    await _uploadChatAttachment(
+      bytes: await file.readAsBytes(),
+      name: file.name,
+      type: choice,
+      mimeType: file.mimeType,
+    );
   }
 
-  Future<void> _uploadChatAttachment(XFile file, String type) async {
+  String _documentMimeType(String? extension) {
+    switch ((extension ?? '').toLowerCase()) {
+      case 'pdf': return 'application/pdf';
+      case 'doc': return 'application/msword';
+      case 'docx': return 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+      case 'xls': return 'application/vnd.ms-excel';
+      case 'xlsx': return 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+      case 'ppt': return 'application/vnd.ms-powerpoint';
+      case 'pptx': return 'application/vnd.openxmlformats-officedocument.presentationml.presentation';
+      case 'txt': return 'text/plain';
+      case 'csv': return 'text/csv';
+      case 'zip': return 'application/zip';
+      default: return 'application/octet-stream';
+    }
+  }
+
+  Future<void> _uploadChatAttachment({
+    required Uint8List bytes,
+    required String name,
+    required String type,
+    String? mimeType,
+  }) async {
     final userId = _client.auth.currentUser?.id;
     if (userId == null || _uploadingAttachment || _sending) return;
     setState(() => _uploadingAttachment = true);
     String? uploadedPath;
     try {
-      final bytes = await file.readAsBytes();
       if (bytes.isEmpty || bytes.length > 40 * 1024 * 1024) {
         throw Exception('Choose a file smaller than 40 MB.');
       }
-      final originalName = file.name.trim().isEmpty ? 'attachment' : file.name.trim();
+      final originalName = name.trim().isEmpty ? 'attachment' : name.trim();
       final safeName = originalName.replaceAll(RegExp(r'[^a-zA-Z0-9._-]'), '_');
       final extension = safeName.contains('.') ? safeName.split('.').last.toLowerCase() : '';
-      final mimeType = file.mimeType ??
+      final resolvedMimeType = mimeType ??
           (type == 'image'
               ? (extension == 'png' ? 'image/png' : 'image/jpeg')
-              : (extension == 'mov' ? 'video/quicktime' : 'video/mp4'));
+              : (type == 'video' ? (extension == 'mov' ? 'video/quicktime' : 'video/mp4') : 'application/octet-stream'));
       final objectName = '${DateTime.now().microsecondsSinceEpoch}_$safeName';
       uploadedPath = '${widget.conversationId}/$userId/$objectName';
       await _client.storage.from('chat-media').uploadBinary(
         uploadedPath,
         bytes,
-        fileOptions: FileOptions(contentType: mimeType, upsert: false),
+        fileOptions: FileOptions(contentType: resolvedMimeType, upsert: false),
       );
       await _client.from('messages').insert({
         'conversation_id': widget.conversationId,
@@ -904,7 +958,7 @@ class _ChatScreenState extends State<_ChatScreen> {
       if (!mounted) return;
       await _loadMessages();
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('${type == 'image' ? 'Image' : 'Video'} sent.')),
+        SnackBar(content: Text('${type == 'image' ? 'Image' : type == 'video' ? 'Video' : 'Document'} sent.')),
       );
     } catch (error) {
       if (uploadedPath != null) {

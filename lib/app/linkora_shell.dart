@@ -130,6 +130,25 @@ class _ChatsPageState extends State<_ChatsPage> {
     super.dispose();
   }
 
+  String _conversationTime(dynamic value) {
+    if (value == null) return '';
+    final timestamp = DateTime.tryParse(value.toString())?.toLocal();
+    if (timestamp == null) return '';
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final day = DateTime(timestamp.year, timestamp.month, timestamp.day);
+    if (day == today) {
+      final hour = timestamp.hour % 12 == 0 ? 12 : timestamp.hour % 12;
+      final minute = timestamp.minute.toString().padLeft(2, '0');
+      return '$hour:$minute ${timestamp.hour < 12 ? 'AM' : 'PM'}';
+    }
+    if (today.difference(day).inDays == 1) return 'Yesterday';
+    if (today.difference(day).inDays < 7) {
+      return const ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'][timestamp.weekday - 1];
+    }
+    return '${timestamp.day.toString().padLeft(2, '0')}/${timestamp.month.toString().padLeft(2, '0')}/${timestamp.year}';
+  }
+
   Future<void> _loadConversations() async {
     try {
       final result = await _client.rpc('list_direct_conversations');
@@ -291,6 +310,7 @@ class _ChatsPageState extends State<_ChatsPage> {
                               final name = (item['full_name'] ?? item['username']).toString();
                               final last = (item['last_message'] ?? 'Start a conversation').toString();
                               final unread = (item['unread_count'] as num?)?.toInt() ?? 0;
+                              final time = _conversationTime(item['last_message_at']);
                               return ListTile(
                                 contentPadding: const EdgeInsets.symmetric(horizontal: 22, vertical: 5),
                                 leading: CircleAvatar(
@@ -308,25 +328,38 @@ class _ChatsPageState extends State<_ChatsPage> {
                                     color: unread > 0 ? _navy : _muted,
                                     fontWeight: unread > 0 ? FontWeight.w700 : FontWeight.w400,
                                   )),
-                                trailing: unread > 0
-                                  ? Container(
-                                      constraints: const BoxConstraints(minWidth: 22, minHeight: 22),
-                                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-                                      decoration: const BoxDecoration(
-                                        color: Color(0xFF17233D),
-                                        shape: BoxShape.circle,
-                                      ),
-                                      alignment: Alignment.center,
-                                      child: Text(
-                                        unread > 99 ? '99+' : unread.toString(),
-                                        style: const TextStyle(
-                                          color: Colors.white,
-                                          fontSize: 11,
-                                          fontWeight: FontWeight.w800,
+                                trailing: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  crossAxisAlignment: CrossAxisAlignment.end,
+                                  children: [
+                                    if (time.isNotEmpty)
+                                      Text(time, style: TextStyle(
+                                        color: unread > 0 ? const Color(0xFF17233D) : _muted,
+                                        fontSize: 11,
+                                        fontWeight: unread > 0 ? FontWeight.w700 : FontWeight.w400,
+                                      )),
+                                    if (unread > 0) ...[
+                                      const SizedBox(height: 5),
+                                      Container(
+                                        constraints: const BoxConstraints(minWidth: 22, minHeight: 22),
+                                        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                                        decoration: const BoxDecoration(
+                                          color: Color(0xFF17233D),
+                                          shape: BoxShape.circle,
+                                        ),
+                                        alignment: Alignment.center,
+                                        child: Text(
+                                          unread > 99 ? '99+' : unread.toString(),
+                                          style: const TextStyle(
+                                            color: Colors.white,
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.w800,
+                                          ),
                                         ),
                                       ),
-                                    )
-                                  : null,
+                                    ],
+                                  ],
+                                ),
                                 onTap: () async {
                                   await Navigator.of(context).push(MaterialPageRoute(
                                     builder: (_) => _ChatScreen(

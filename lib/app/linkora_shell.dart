@@ -561,7 +561,7 @@ class _ChatScreenState extends State<_ChatScreen> {
   Future<void> _loadMessages() async {
     try {
       final result = await _client.from('messages')
-        .select('id, sender_id, body, created_at, edited_at')
+        .select('id, sender_id, body, created_at, edited_at, reply_to_message_id')
         .eq('conversation_id', widget.conversationId)
         .isFilter('deleted_at', null)
         .order('created_at');
@@ -956,6 +956,28 @@ class _ChatScreenState extends State<_ChatScreen> {
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.end,
                               children: [
+                                if (message['reply_to_message_id'] != null)
+                                  Builder(builder: (context) {
+                                    final original = _messages.where(
+                                      (item) => item['id'].toString() == message['reply_to_message_id'].toString(),
+                                    ).firstOrNull;
+                                    return Container(
+                                      width: double.infinity,
+                                      margin: const EdgeInsets.only(bottom: 6),
+                                      padding: const EdgeInsets.all(8),
+                                      decoration: BoxDecoration(
+                                        color: Colors.black.withValues(alpha: 0.045),
+                                        borderRadius: BorderRadius.circular(9),
+                                        border: const Border(left: BorderSide(color: _navy, width: 2)),
+                                      ),
+                                      child: Text(
+                                        original?['body']?.toString() ?? 'Original message',
+                                        maxLines: 2,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(color: _muted, fontSize: 11),
+                                      ),
+                                    );
+                                  }),
                                 Align(
                                   alignment: Alignment.centerLeft,
                                   child: Text(message['body'].toString(), style: const TextStyle(color: _navy, height: 1.35)),

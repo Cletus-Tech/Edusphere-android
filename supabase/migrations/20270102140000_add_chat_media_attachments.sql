@@ -7,7 +7,7 @@ alter table public.messages
 
 alter table public.messages
   add constraint messages_attachment_type_check
-  check (attachment_type is null or attachment_type in ('image', 'video'));
+  check (attachment_type is null or attachment_type in ('image', 'video', 'document'));
 
 create index if not exists messages_attachment_path_idx
   on public.messages(attachment_path)
@@ -19,7 +19,7 @@ values (
   'chat-media',
   false,
   41943040,
-  array['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'video/mp4', 'video/quicktime', 'video/webm']
+  array['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'video/mp4', 'video/quicktime', 'video/webm', 'application/pdf', 'application/msword', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'application/vnd.ms-excel', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'application/vnd.ms-powerpoint', 'application/vnd.openxmlformats-officedocument.presentationml.presentation', 'text/plain', 'text/csv', 'application/zip', 'application/octet-stream']
 )
 on conflict (id) do update
 set public = false,

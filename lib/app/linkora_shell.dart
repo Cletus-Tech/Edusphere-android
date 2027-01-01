@@ -1513,13 +1513,149 @@ class _CallsPage extends StatelessWidget {
   );
 }
 
-class _ProfilePage extends StatelessWidget {
+class _ProfilePage extends StatefulWidget {
   const _ProfilePage();
 
   @override
+  State<_ProfilePage> createState() => _ProfilePageState();
+}
+
+class _ProfilePageState extends State<_ProfilePage> {
+  final _client = Supabase.instance.client;
+  bool _loading = true;
+  bool _saving = false;
+  String? _loadError;
+  Map<String, dynamic> _profile = {};
+
+  @override
+  void initState() {
+    super.initState();
+    _loadProfile();
+  }
+
+  Future<void> _loadProfile() async {
+    final user = _client.auth.currentUser;
+    if (user == null) {
+      if (mounted) setState(() { _loading = false; _loadError = 'No signed-in account.'; });
+      return;
+    }
+    try {
+      final result = await _client.from('profiles')
+          .select('username, full_name, phone_number')
+          .eq('id', user.id)
+          .maybeSingle();
+      if (!mounted) return;
+      setState(() {
+        _profile = result ?? {};
+        _loading = false;
+        _loadError = null;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() { _loading = false; _loadError = 'Could not load your profile.'; });
+    }
+  }
+
+  Future<void> _editProfile() async {
+    final user = _client.auth.currentUser;
+    if (user == null || _saving) return;
+    final nameController = TextEditingController(
+      text: (_profile['full_name'] ?? user.userMetadata?['full_name'] ?? '').toString(),
+    );
+    final usernameController = TextEditingController(text: (_profile['username'] ?? '').toString());
+    final phoneController = TextEditingController(text: (_profile['phone_number'] ?? '').toString());
+    final values = await showDialog<List<String>>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Edit profile'),
+        content: SizedBox(
+          width: 420,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(controller: nameController, maxLength: 80, decoration: const InputDecoration(labelText: 'Full name')),
+              TextField(controller: usernameController, maxLength: 24, decoration: const InputDecoration(labelText: 'Username', prefixText: '@')),
+              TextField(controller: phoneController, keyboardType: TextInputType.phone, decoration: const InputDecoration(labelText: 'Phone number (optional)')),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Cancel')),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, [
+              nameController.text.trim(),
+              usernameController.text.trim().replaceFirst(RegExp(r'^@'), ''),
+              phoneController.text.trim(),
+            ]),
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+    nameController.dispose();
+    usernameController.dispose();
+    phoneController.dispose();
+    if (!mounted || values == null) return;
+    final fullName = values[0];
+    final username = values[1];
+    final phone = values[2];
+    if (fullName.length < 2 || fullName.length > 80 ||
+        !RegExp(r'^[a-zA-Z0-9_.]{3,24}$').hasMatch(username)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Enter a name (2–80 characters) and a username (3–24 letters, numbers, dots or underscores).')),
+      );
+      return;
+    }
+    setState(() => _saving = true);
+    try {
+      await _client.from('profiles').upsert({
+        'id': user.id,
+        'full_name': fullName,
+        'username': username,
+        'phone_number': phone.isEmpty ? null : phone,
+        'updated_at': DateTime.now().toUtc().toIso8601String(),
+      });
+      await _loadProfile();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Profile updated.')));
+      }
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Profile could not be saved. Check that the username is available.')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  Future<void> _signOut() async {
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Sign out?'),
+        content: const Text('You can sign in again to access your Linkora account.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('Sign out')),
+        ],
+      ),
+    );
+    if (confirm != true || !mounted) return;
+    try {
+      await _client.auth.signOut();
+    } on AuthException catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error.message)));
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final user = Supabase.instance.client.auth.currentUser;
+    final user = _client.auth.currentUser;
     final email = user?.email ?? 'Signed-in account';
+    final fullName = (_profile['full_name'] ?? user?.userMetadata?['full_name'] ?? email).toString();
+    final username = (_profile['username'] ?? '').toString();
     return SafeArea(
       child: ListView(
         padding: const EdgeInsets.all(20),
@@ -1528,13 +1664,20 @@ class _ProfilePage extends StatelessWidget {
           const SizedBox(height: 18),
           Card(child: ListTile(
             leading: const CircleAvatar(radius: 26, child: Icon(Icons.person_outline)),
-            title: Text(user?.userMetadata?['full_name']?.toString() ?? email),
-            subtitle: Text(email),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: () => _showNotReady(context, 'Edit profile'),
+            title: Text(_loading ? 'Loading profile…' : fullName),
+            subtitle: Text(username.isEmpty ? email : '@$username  •  $email'),
+            trailing: _saving
+                ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                : const Icon(Icons.edit_outlined),
+            onTap: _loading || _saving ? null : _editProfile,
           )),
+          if (_loadError != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text(_loadError!, style: const TextStyle(color: Colors.red)),
+            ),
           const SizedBox(height: 14),
-          _ProfileSettingTile(icon: Icons.manage_accounts_outlined, title: 'Account settings', onTap: () => _showNotReady(context, 'Account settings')),
+          _ProfileSettingTile(icon: Icons.manage_accounts_outlined, title: 'Account settings', onTap: _editProfile),
           _ProfileSettingTile(icon: Icons.lock_outline, title: 'Privacy and security', onTap: () => _showNotReady(context, 'Privacy and security')),
           _ProfileSettingTile(icon: Icons.notifications_none, title: 'Notifications', onTap: () => _showNotReady(context, 'Notification settings')),
           _ProfileSettingTile(icon: Icons.chat_bubble_outline, title: 'Chat settings', onTap: () => _showNotReady(context, 'Chat settings')),
@@ -1547,22 +1690,7 @@ class _ProfilePage extends StatelessWidget {
           ListTile(
             leading: const Icon(Icons.logout_rounded, color: Colors.red),
             title: const Text('Sign out'),
-            onTap: () async {
-              final confirm = await showDialog<bool>(context: context, builder: (dialogContext) => AlertDialog(
-                title: const Text('Sign out?'),
-                content: const Text('You can sign in again to access your Linkora account.'),
-                actions: [
-                  TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancel')),
-                  FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('Sign out')),
-                ],
-              ));
-              if (confirm != true) return;
-              try {
-                await Supabase.instance.client.auth.signOut();
-              } on AuthException catch (error) {
-                if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error.message)));
-              }
-            },
+            onTap: _signOut,
           ),
         ],
       ),

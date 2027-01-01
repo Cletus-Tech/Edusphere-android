@@ -94,15 +94,38 @@ class _ChatsPageState extends State<_ChatsPage> {
   List<Map<String, dynamic>> _conversations = [];
   bool _loading = true;
   String? _error;
+  RealtimeChannel? _conversationChannel;
+  Timer? _refreshDebounce;
 
   @override
   void initState() {
     super.initState();
     _loadConversations();
+    _conversationChannel = _client
+        .channel('linkora-conversation-list-${_client.auth.currentUser?.id ?? 'guest'}')
+        .onPostgresChanges(
+          event: PostgresChangeEvent.all,
+          schema: 'public',
+          table: 'messages',
+          callback: (_) {
+            _refreshDebounce?.cancel();
+            _refreshDebounce = Timer(
+              const Duration(milliseconds: 350),
+              () {
+                if (mounted) _loadConversations();
+              },
+            );
+          },
+        )
+        .subscribe();
   }
 
   @override
   void dispose() {
+    _refreshDebounce?.cancel();
+    if (_conversationChannel != null) {
+      _client.removeChannel(_conversationChannel!);
+    }
     _filterController.dispose();
     super.dispose();
   }

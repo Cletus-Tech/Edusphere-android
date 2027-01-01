@@ -47,6 +47,14 @@ jobs:
       - name: Install dependencies
         run: flutter pub get
 
+      - name: Align Android plugin compile SDKs
+        shell: bash
+        run: |
+          find "$HOME/.pub-cache/hosted/pub.dev" -path '*/android/build.gradle*' -type f -print0 | while IFS= read -r -d '' gradle_file; do
+            sed -i -E 's/compileSdk[[:space:]]*=[[:space:]]*flutter\.compileSdkVersion/compileSdk = 36/g; s/compileSdk[[:space:]]*=[[:space:]]*[0-9]+/compileSdk = 36/g; s/compileSdkVersion[[:space:]]+flutter\.compileSdkVersion/compileSdkVersion 36/g; s/compileSdkVersion[[:space:]]+[0-9]+/compileSdkVersion 36/g' "$gradle_file"
+          done
+          echo "Aligned Android plugin Gradle files to compile SDK 36"
+
       - name: Analyze
         run: flutter analyze --no-pub --no-fatal-infos
 

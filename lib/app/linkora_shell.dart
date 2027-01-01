@@ -513,6 +513,8 @@ class _ChatScreenState extends State<_ChatScreen> {
   Map<String, List<Map<String, dynamic>>> _reactions = {};
   bool _loading = true;
   bool _sending = false;
+  bool _uploadingAttachment = false;
+  Map<String, String> _attachmentUrls = {};
   Map<String, dynamic>? _replyTo;
   String? _error;
   DateTime? _otherReadAt;
@@ -561,7 +563,7 @@ class _ChatScreenState extends State<_ChatScreen> {
   Future<void> _loadMessages() async {
     try {
       final result = await _client.from('messages')
-        .select('id, sender_id, body, created_at, edited_at, reply_to_message_id')
+        .select('id, sender_id, body, created_at, edited_at, reply_to_message_id, attachment_path, attachment_type, attachment_name, attachment_size')
         .eq('conversation_id', widget.conversationId)
         .isFilter('deleted_at', null)
         .order('created_at');
@@ -582,6 +584,17 @@ class _ChatScreenState extends State<_ChatScreen> {
           // Messages remain readable while the optional reactions migration is pending.
         }
       }
+      final attachmentUrls = <String, String>{};
+      for (final message in messageRows) {
+        final attachmentPath = message['attachment_path']?.toString();
+        if (attachmentPath == null || attachmentPath.isEmpty) continue;
+        try {
+          attachmentUrls[message['id'].toString()] = await _client.storage
+              .from('chat-media').createSignedUrl(attachmentPath, 3600);
+        } catch (_) {
+          // A missing or expired attachment URL must not hide the message history.
+        }
+      }
       if (!mounted) return;
       DateTime? otherReadAt;
       try {
@@ -596,6 +609,7 @@ class _ChatScreenState extends State<_ChatScreen> {
       if (!mounted) return;
       setState(() {
         _messages = messageRows;
+        _attachmentUrls = attachmentUrls;
         _reactions = reactionGroups;
         _otherReadAt = otherReadAt;
         _loading = false;
@@ -829,6 +843,83 @@ class _ChatScreenState extends State<_ChatScreen> {
     }
   }
 
+  Future<void> _chooseAttachment() async {
+    final choice = await showModalBottomSheet<String>(
+      context: context,
+      builder: (sheetContext) => SafeArea(child: Wrap(children: [
+        ListTile(
+          leading: const Icon(Icons.image_outlined),
+          title: const Text('Choose image'),
+          onTap: () => Navigator.pop(sheetContext, 'image'),
+        ),
+        ListTile(
+          leading: const Icon(Icons.videocam_outlined),
+          title: const Text('Choose video'),
+          onTap: () => Navigator.pop(sheetContext, 'video'),
+        ),
+      ])),
+    );
+    if (choice == null || !mounted) return;
+    final picker = ImagePicker();
+    final file = choice == 'image'
+        ? await picker.pickImage(source: ImageSource.gallery, imageQuality: 88)
+        : await picker.pickVideo(source: ImageSource.gallery);
+    if (file == null || !mounted) return;
+    await _uploadChatAttachment(file, choice);
+  }
+
+  Future<void> _uploadChatAttachment(XFile file, String type) async {
+    final userId = _client.auth.currentUser?.id;
+    if (userId == null || _uploadingAttachment || _sending) return;
+    setState(() => _uploadingAttachment = true);
+    String? uploadedPath;
+    try {
+      final bytes = await file.readAsBytes();
+      if (bytes.isEmpty || bytes.length > 40 * 1024 * 1024) {
+        throw Exception('Choose a file smaller than 40 MB.');
+      }
+      final originalName = file.name.trim().isEmpty ? 'attachment' : file.name.trim();
+      final safeName = originalName.replaceAll(RegExp(r'[^a-zA-Z0-9._-]'), '_');
+      final extension = safeName.contains('.') ? safeName.split('.').last.toLowerCase() : '';
+      final mimeType = file.mimeType ??
+          (type == 'image'
+              ? (extension == 'png' ? 'image/png' : 'image/jpeg')
+              : (extension == 'mov' ? 'video/quicktime' : 'video/mp4'));
+      final objectName = '${DateTime.now().microsecondsSinceEpoch}_$safeName';
+      uploadedPath = '${widget.conversationId}/$userId/$objectName';
+      await _client.storage.from('chat-media').uploadBinary(
+        uploadedPath,
+        bytes,
+        fileOptions: FileOptions(contentType: mimeType, upsert: false),
+      );
+      await _client.from('messages').insert({
+        'conversation_id': widget.conversationId,
+        'sender_id': userId,
+        'body': '',
+        'attachment_path': uploadedPath,
+        'attachment_type': type,
+        'attachment_name': originalName,
+        'attachment_size': bytes.length,
+      });
+      if (!mounted) return;
+      await _loadMessages();
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('${type == 'image' ? 'Image' : 'Video'} sent.')),
+      );
+    } catch (error) {
+      if (uploadedPath != null) {
+        try { await _client.storage.from('chat-media').remove([uploadedPath]); } catch (_) {}
+      }
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Attachment could not be sent: $error')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _uploadingAttachment = false);
+    }
+  }
+
   Future<void> _sendMessage() async {
     final body = _messageController.text.trim();
     final userId = _client.auth.currentUser?.id;
@@ -978,10 +1069,37 @@ class _ChatScreenState extends State<_ChatScreen> {
                                       ),
                                     );
                                   }),
-                                Align(
-                                  alignment: Alignment.centerLeft,
-                                  child: Text(message['body'].toString(), style: const TextStyle(color: _navy, height: 1.35)),
-                                ),
+                                if (message['attachment_path'] != null) ...[
+                                  if (message['attachment_type'] == 'image' && _attachmentUrls[message['id'].toString()] != null)
+                                    Padding(
+                                      padding: const EdgeInsets.only(bottom: 5),
+                                      child: ClipRRect(
+                                        borderRadius: BorderRadius.circular(10),
+                                        child: Image.network(
+                                          _attachmentUrls[message['id'].toString()]!,
+                                          width: 220,
+                                          fit: BoxFit.cover,
+                                          errorBuilder: (_, __, ___) => const Text('Image unavailable', style: TextStyle(color: _muted)),
+                                        ),
+                                      ),
+                                    )
+                                  else
+                                    Container(
+                                      width: 220,
+                                      padding: const EdgeInsets.all(12),
+                                      decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.65), borderRadius: BorderRadius.circular(10)),
+                                      child: Row(children: [
+                                        Icon(message['attachment_type'] == 'video' ? Icons.play_circle_outline : Icons.insert_drive_file_outlined, color: _navy),
+                                        const SizedBox(width: 8),
+                                        Expanded(child: Text(message['attachment_name']?.toString() ?? 'Attachment', maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: _navy, fontSize: 12))),
+                                      ]),
+                                    ),
+                                ],
+                                if (message['body']?.toString().isNotEmpty == true)
+                                  Align(
+                                    alignment: Alignment.centerLeft,
+                                    child: Text(message['body'].toString(), style: const TextStyle(color: _navy, height: 1.35)),
+                                  ),
                                 if (reactionRows.isNotEmpty) ...[
                                   const SizedBox(height: 6),
                                   Wrap(
@@ -1077,6 +1195,13 @@ class _ChatScreenState extends State<_ChatScreen> {
               padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
               child: Row(
                 children: [
+                  IconButton(
+                    tooltip: 'Attach image or video',
+                    onPressed: _sending || _uploadingAttachment ? null : _chooseAttachment,
+                    icon: _uploadingAttachment
+                        ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
+                        : const Icon(Icons.attach_file, color: _navy),
+                  ),
                   Expanded(
                     child: TextField(
                       controller: _messageController,

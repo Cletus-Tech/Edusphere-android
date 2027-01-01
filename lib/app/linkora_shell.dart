@@ -1060,11 +1060,17 @@ class _CreateMediaStatusPageState extends State<_CreateMediaStatusPage> {
   final _picker = ImagePicker();
   final _caption = TextEditingController();
   XFile? _file;
+  VideoPlayerController? _previewController;
   bool _isVideo = false;
+  bool _previewLoading = false;
   bool _uploading = false;
 
   @override
-  void dispose() { _caption.dispose(); super.dispose(); }
+  void dispose() {
+    _previewController?.dispose();
+    _caption.dispose();
+    super.dispose();
+  }
 
   Future<void> _choose(bool video, ImageSource source) async {
     try {
@@ -1072,10 +1078,56 @@ class _CreateMediaStatusPageState extends State<_CreateMediaStatusPage> {
           ? await _picker.pickVideo(source: source, maxDuration: const Duration(seconds: 30))
           : await _picker.pickImage(source: source, imageQuality: 85, maxWidth: 1920);
       if (picked == null || !mounted) return;
-      setState(() { _file = picked; _isVideo = video; });
+      final previous = _previewController;
+      setState(() {
+        _file = picked;
+        _isVideo = video;
+        _previewController = null;
+        _previewLoading = video;
+      });
+      await previous?.dispose();
+      if (!video) return;
+
+      final uri = Uri.tryParse(picked.path);
+      final controller = VideoPlayerController.networkUrl(
+        uri != null && uri.hasScheme ? uri : Uri.file(picked.path),
+      );
+      try {
+        await controller.initialize();
+        await controller.setLooping(true);
+        if (!mounted) {
+          await controller.dispose();
+          return;
+        }
+        setState(() {
+          _previewController = controller;
+          _previewLoading = false;
+        });
+        await controller.play();
+      } catch (_) {
+        await controller.dispose();
+        if (mounted) setState(() => _previewLoading = false);
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Video preview is unavailable. You can still try publishing the selected video.')),
+          );
+        }
+      }
     } catch (_) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Could not open that media. Check permissions and try again.')));
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Could not open that media. Check permissions and try again.')),
+      );
     }
+  }
+
+  Future<void> _clearSelection() async {
+    final player = _previewController;
+    setState(() {
+      _file = null;
+      _previewController = null;
+      _previewLoading = false;
+    });
+    await player?.dispose();
   }
 
   Future<void> _publish() async {
@@ -1127,15 +1179,50 @@ class _CreateMediaStatusPageState extends State<_CreateMediaStatusPage> {
         _MediaChoiceTile(icon: Icons.camera_alt_outlined, title: 'Take photo', subtitle: 'Open your camera', onTap: () => _choose(false, ImageSource.camera)),
         _MediaChoiceTile(icon: Icons.video_camera_back_outlined, title: 'Record video', subtitle: 'Record a short video', onTap: () => _choose(true, ImageSource.camera)),
       ] else ...[
-        ClipRRect(borderRadius: BorderRadius.circular(18), child: Container(
-          height: 360, color: _navy.withValues(alpha: .06), alignment: Alignment.center,
-          child: _isVideo
-              ? const Column(mainAxisSize: MainAxisSize.min, children: [Icon(Icons.movie_outlined, size: 64, color: _navy), SizedBox(height: 8), Text('Video selected', style: TextStyle(color: _navy, fontWeight: FontWeight.w600))])
-              : FutureBuilder(
-                  future: _file!.readAsBytes(),
-                  builder: (context, snapshot) => snapshot.hasData ? Image.memory(snapshot.data!, fit: BoxFit.contain) : const CircularProgressIndicator(),
-                ),
-        )),
+        ClipRRect(
+          borderRadius: BorderRadius.circular(18),
+          child: Container(
+            height: 360,
+            color: _navy.withValues(alpha: .06),
+            alignment: Alignment.center,
+            child: _isVideo
+                ? _previewLoading
+                    ? const CircularProgressIndicator()
+                    : _previewController != null && _previewController!.value.isInitialized
+                        ? AspectRatio(
+                            aspectRatio: _previewController!.value.aspectRatio,
+                            child: Stack(
+                              alignment: Alignment.center,
+                              children: [
+                                VideoPlayer(_previewController!),
+                                IconButton.filledTonal(
+                                  onPressed: () {
+                                    final player = _previewController!;
+                                    setState(() {
+                                      player.value.isPlaying ? player.pause() : player.play();
+                                    });
+                                  },
+                                  icon: Icon(_previewController!.value.isPlaying ? Icons.pause : Icons.play_arrow),
+                                ),
+                              ],
+                            ),
+                          )
+                        : const Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(Icons.movie_outlined, size: 56, color: _navy),
+                              SizedBox(height: 8),
+                              Text('Video selected', style: TextStyle(color: _navy, fontWeight: FontWeight.w600)),
+                            ],
+                          )
+                : FutureBuilder(
+                    future: _file!.readAsBytes(),
+                    builder: (context, snapshot) => snapshot.hasData
+                        ? Image.memory(snapshot.data!, fit: BoxFit.contain)
+                        : const CircularProgressIndicator(),
+                  ),
+          ),
+        ),
         const SizedBox(height: 14),
         TextField(controller: _caption, maxLength: 250, maxLines: 3, decoration: const InputDecoration(labelText: 'Add a caption', border: OutlineInputBorder())),
         const SizedBox(height: 12),
@@ -1144,7 +1231,7 @@ class _CreateMediaStatusPageState extends State<_CreateMediaStatusPage> {
           icon: _uploading ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.publish),
           label: Text(_uploading ? 'UPLOADING' : 'PUBLISH STATUS'),
         ),
-        TextButton(onPressed: _uploading ? null : () => setState(() => _file = null), child: const Text('Choose another file')),
+        TextButton(onPressed: _uploading ? null : _clearSelection, child: const Text('Choose another file')),
       ],
     ]),
   );

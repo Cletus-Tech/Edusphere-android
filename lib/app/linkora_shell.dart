@@ -707,7 +707,15 @@ class _UpdatesPageState extends State<_UpdatesPage> {
         ]),
         const SizedBox(height: 14),
         Card(clipBehavior: Clip.antiAlias, child: InkWell(
-          onTap: _createTextStatus,
+          onTap: () {
+            if (latest == null) {
+              _createTextStatus();
+            } else {
+              Navigator.of(context).push<bool>(
+                MaterialPageRoute(builder: (_) => _StatusViewerPage(status: latest)),
+              ).then((deleted) { if (deleted == true) _loadStatuses(); });
+            }
+          },
           child: Padding(padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14), child: Row(children: [
             Stack(children: [
               CircleAvatar(radius: 25, backgroundColor: _navy.withValues(alpha: .10), child: const Icon(Icons.person_outline, color: _navy)),
@@ -722,13 +730,28 @@ class _UpdatesPageState extends State<_UpdatesPage> {
               Text(latest == null ? 'Tap to add a status update' : 'Tap to view your latest update', style: const TextStyle(color: _muted, fontSize: 12)),
             ])),
             IconButton(tooltip: 'Create text status', onPressed: _createTextStatus, icon: const Icon(Icons.edit_outlined, color: _navy)),
-            IconButton(tooltip: 'Create photo or video status', onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const _CreateMediaStatusPage())), icon: const Icon(Icons.camera_alt_outlined, color: _navy)),
+            IconButton(tooltip: 'Create photo or video status', onPressed: () async {
+              final published = await Navigator.of(context).push<bool>(
+                MaterialPageRoute(builder: (_) => const _CreateMediaStatusPage()),
+              );
+              if (published == true) _loadStatuses();
+            }, icon: const Icon(Icons.camera_alt_outlined, color: _navy)),
           ])),
         )),
         if (latest != null) ...[
           const SizedBox(height: 8),
           ..._myStatuses.map((status) => Card(child: ListTile(
-            leading: CircleAvatar(backgroundColor: _navy.withValues(alpha: .10), child: const Icon(Icons.text_fields, color: _navy)),
+            leading: CircleAvatar(
+              backgroundColor: _navy.withValues(alpha: .10),
+              child: Icon(
+                status['status_type'] == 'video'
+                    ? Icons.play_circle_outline
+                    : status['status_type'] == 'image'
+                        ? Icons.image_outlined
+                        : Icons.text_fields,
+                color: _navy,
+              ),
+            ),
             title: Text(status['content']?.toString() ?? '', maxLines: 2, overflow: TextOverflow.ellipsis),
             subtitle: Text(_timeLabel(status['created_at']?.toString() ?? '')),
             trailing: const Icon(Icons.chevron_right),

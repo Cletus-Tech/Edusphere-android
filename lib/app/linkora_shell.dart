@@ -1084,15 +1084,26 @@ class _ChatScreenState extends State<_ChatScreen> {
                                       ),
                                     )
                                   else
-                                    Container(
-                                      width: 220,
-                                      padding: const EdgeInsets.all(12),
-                                      decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.65), borderRadius: BorderRadius.circular(10)),
-                                      child: Row(children: [
-                                        Icon(message['attachment_type'] == 'video' ? Icons.play_circle_outline : Icons.insert_drive_file_outlined, color: _navy),
-                                        const SizedBox(width: 8),
-                                        Expanded(child: Text(message['attachment_name']?.toString() ?? 'Attachment', maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: _navy, fontSize: 12))),
-                                      ]),
+                                    InkWell(
+                                      borderRadius: BorderRadius.circular(10),
+                                      onTap: message['attachment_type'] == 'video' && _attachmentUrls[message['id'].toString()] != null
+                                          ? () => Navigator.of(context).push(MaterialPageRoute(
+                                                builder: (_) => _VideoAttachmentScreen(
+                                                  url: _attachmentUrls[message['id'].toString()]!,
+                                                  fileName: message['attachment_name']?.toString() ?? 'Video',
+                                                ),
+                                              ))
+                                          : null,
+                                      child: Container(
+                                        width: 220,
+                                        padding: const EdgeInsets.all(12),
+                                        decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.65), borderRadius: BorderRadius.circular(10)),
+                                        child: Row(children: [
+                                          Icon(message['attachment_type'] == 'video' ? Icons.play_circle_outline : Icons.insert_drive_file_outlined, color: _navy),
+                                          const SizedBox(width: 8),
+                                          Expanded(child: Text(message['attachment_name']?.toString() ?? 'Attachment', maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: _navy, fontSize: 12))),
+                                        ]),
+                                      ),
                                     ),
                                 ],
                                 if (message['body']?.toString().isNotEmpty == true)
@@ -2375,6 +2386,73 @@ class _CreateGroupDialogState extends State<_CreateGroupDialog> {
 }
 
 
+
+class _VideoAttachmentScreen extends StatefulWidget {
+  const _VideoAttachmentScreen({required this.url, required this.fileName});
+  final String url;
+  final String fileName;
+
+  @override
+  State<_VideoAttachmentScreen> createState() => _VideoAttachmentScreenState();
+}
+
+class _VideoAttachmentScreenState extends State<_VideoAttachmentScreen> {
+  late final VideoPlayerController _controller;
+  bool _ready = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = VideoPlayerController.networkUrl(Uri.parse(widget.url))
+      ..initialize().then((_) {
+        if (!mounted) return;
+        setState(() => _ready = true);
+        _controller.play();
+      }).catchError((_) {
+        if (mounted) setState(() => _error = 'This video could not be played.');
+      });
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    backgroundColor: Colors.black,
+    appBar: AppBar(
+      backgroundColor: Colors.black,
+      foregroundColor: Colors.white,
+      title: Text(widget.fileName, maxLines: 1, overflow: TextOverflow.ellipsis),
+    ),
+    body: Center(
+      child: _error != null
+          ? Text(_error!, style: const TextStyle(color: Colors.white))
+          : !_ready
+              ? const CircularProgressIndicator(color: Colors.white)
+              : AspectRatio(
+                  aspectRatio: _controller.value.aspectRatio,
+                  child: Stack(alignment: Alignment.bottomCenter, children: [
+                    VideoPlayer(_controller),
+                    VideoProgressIndicator(_controller, allowScrubbing: true),
+                    Align(
+                      alignment: Alignment.center,
+                      child: IconButton.filled(
+                        iconSize: 42,
+                        onPressed: () => setState(() {
+                          _controller.value.isPlaying ? _controller.pause() : _controller.play();
+                        }),
+                        icon: Icon(_controller.value.isPlaying ? Icons.pause : Icons.play_arrow),
+                      ),
+                    ),
+                  ]),
+                ),
+    ),
+  );
+}
 
 class _GroupInfoScreen extends StatefulWidget {
   const _GroupInfoScreen({

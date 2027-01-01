@@ -689,8 +689,8 @@ class _UpdatesPageState extends State<_UpdatesPage> {
     if (created == null) return 'Recently';
     final difference = DateTime.now().difference(created);
     if (difference.inMinutes < 1) return 'Just now';
-    if (difference.inMinutes < 60) return difference.inMinutes.toString() + 'm ago';
-    if (difference.inHours < 24) return difference.inHours.toString() + 'h ago';
+    if (difference.inMinutes < 60) return '${difference.inMinutes}m ago';
+    if (difference.inHours < 24) return '${difference.inHours}h ago';
     return 'Today';
   }
 
@@ -805,7 +805,7 @@ class _CreateTextStatusPageState extends State<_CreateTextStatusPage> {
       actions: [
         PopupMenuButton<int>(tooltip: 'Background style', icon: const Icon(Icons.palette_outlined),
           onSelected: (value) => setState(() => _style = value),
-          itemBuilder: (_) => List.generate(_backgrounds.length, (index) => PopupMenuItem(value: index, child: Text('Style ' + (index + 1).toString())))),
+          itemBuilder: (_) => List.generate(_backgrounds.length, (index) => PopupMenuItem(value: index, child: Text('Style ${index + 1}')))),
         TextButton(onPressed: _controller.text.trim().isEmpty || _publishing ? null : _publish, child: const Text('Publish')),
       ],
     ),
@@ -823,7 +823,7 @@ class _CreateTextStatusPageState extends State<_CreateTextStatusPage> {
         Row(children: [
           const Icon(Icons.lock_outline, size: 16, color: _muted), const SizedBox(width: 6),
           const Expanded(child: Text('Audience: Only me (private)', style: TextStyle(color: _muted, fontSize: 12))),
-          Text(_controller.text.length.toString() + '/250', style: const TextStyle(color: _muted, fontSize: 12)),
+          Text('${_controller.text.length}/250', style: const TextStyle(color: _muted, fontSize: 12)),
         ]),
         const SizedBox(height: 12),
         FilledButton(onPressed: _controller.text.trim().isEmpty || _publishing ? null : _publish,
@@ -915,7 +915,7 @@ class _CreateMediaStatusPageState extends State<_CreateMediaStatusPage> {
           height: 360, color: _navy.withValues(alpha: .06), alignment: Alignment.center,
           child: _isVideo
               ? const Column(mainAxisSize: MainAxisSize.min, children: [Icon(Icons.movie_outlined, size: 64, color: _navy), SizedBox(height: 8), Text('Video selected', style: TextStyle(color: _navy, fontWeight: FontWeight.w600))])
-              : FutureBuilder<Uint8List>(
+              : FutureBuilder(
                   future: _file!.readAsBytes(),
                   builder: (context, snapshot) => snapshot.hasData ? Image.memory(snapshot.data!, fit: BoxFit.contain) : const CircularProgressIndicator(),
                 ),

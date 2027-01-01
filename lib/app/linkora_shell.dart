@@ -815,23 +815,27 @@ class _StatusViewerPageState extends State<_StatusViewerPage> {
       if (mounted) setState(() => _loading = false);
       return;
     }
+
+    VideoPlayerController? pendingVideo;
     try {
       final url = await Supabase.instance.client.storage
           .from('status-media').createSignedUrl(_path!, 3600);
       if (_type == 'video') {
-        final controller = VideoPlayerController.networkUrl(Uri.parse(url));
-        await controller.initialize();
-        await controller.setLooping(true);
+        pendingVideo = VideoPlayerController.networkUrl(Uri.parse(url));
+        await pendingVideo.initialize();
+        await pendingVideo.setLooping(true);
         if (!mounted) {
-          await controller.dispose();
+          await pendingVideo.dispose();
+          pendingVideo = null;
           return;
         }
+        _video = pendingVideo;
         setState(() {
-          _video = controller;
           _mediaUrl = url;
           _loading = false;
         });
-        await controller.play();
+        await pendingVideo.play();
+        pendingVideo = null; // Ownership has moved to _video.
       } else if (mounted) {
         setState(() {
           _mediaUrl = url;
@@ -839,10 +843,9 @@ class _StatusViewerPageState extends State<_StatusViewerPage> {
         });
       }
     } catch (_) {
-      if (_video != null) {
-        await _video!.dispose();
-        _video = null;
-      }
+      // Dispose the local controller too: _video is assigned only after a
+      // successful initialization, so it cannot clean up earlier failures.
+      await pendingVideo?.dispose();
       if (mounted) setState(() {
         _loading = false;
         _error = 'This status media could not be loaded.';

@@ -471,6 +471,7 @@ class _ChatScreenState extends State<_ChatScreen> {
         _loading = false;
         _error = null;
       });
+      await _markConversationRead();
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (_scrollController.hasClients) {
           _scrollController.jumpTo(_scrollController.position.maxScrollExtent);
@@ -538,6 +539,18 @@ class _ChatScreenState extends State<_ChatScreen> {
     if (action == 'edit') await _editMessage(message);
     if (action == 'delete') await _deleteMessage(message);
   }
+  Future<void> _markConversationRead() async {
+    final userId = _client.auth.currentUser?.id;
+    if (userId == null) return;
+    try {
+      await _client.from('conversation_members').update({
+        'last_read_at': DateTime.now().toUtc().toIso8601String(),
+      }).eq('conversation_id', widget.conversationId).eq('user_id', userId);
+    } catch (_) {
+      // Read tracking must never block opening or reading a conversation.
+    }
+  }
+
   Future<void> _sendMessage() async {
     final body = _messageController.text.trim();
     final userId = _client.auth.currentUser?.id;
